@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jobElapsedText, jobReadyCount, hasJobActivity, jobHandoff, jobPhase, createJobQueue, isUnsettledArtifactTask } from '../job-queue.js';
+import { queueHandoff, jobElapsedText, jobReadyCount, hasJobActivity, jobHandoff, jobPhase, createJobQueue, isUnsettledArtifactTask } from '../job-queue.js';
 
 const start = '2026-09-08T00:00:00Z';
 const now = Date.parse(start) + 125000;
@@ -135,4 +135,18 @@ test('history pruning preserves unresolved handoffs and their artifact identitie
   assert.equal(state.jobs[0].runId, 'scheduled');
   assert.equal(state.jobs[0].tasks[0].taskId, 'audio');
   assert.equal(state.jobs.length, 50);
+});
+
+test('close-browser guidance considers every active job, including work outside the selected detail', () => {
+  const running = { status: 'running', step: 'wait_artifacts', tasks: [{ taskId: 'audio', status: 'in_progress' }] };
+  const scheduled = { ...running, tasks: [{ taskId: 'later', status: 'scheduled' }] };
+  const history = { status: 'completed', step: 'done' };
+  assert.equal(queueHandoff([history]), null);
+  assert.equal(queueHandoff([running, history]), 'accepted');
+  assert.equal(queueHandoff([running, scheduled]), 'scheduled');
+  for (const other of [{ status: 'queued' }, { status: 'stopping' }, { ...running, step: 'wait_source' },
+    { ...running, step: 'wait_pdf_access' }, { ...running, step: 'wait_source_choice' },
+    { ...scheduled, tasks: [{ status: 'scheduled' }] }, { ...running, tasks: [{ status: 'uncertain' }] }]) {
+    assert.equal(queueHandoff([running, other, scheduled]), 'local');
+  }
 });

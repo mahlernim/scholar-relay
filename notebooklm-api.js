@@ -1,5 +1,6 @@
 import { withRequestDeadline } from './request-deadline.js';
 import { retryGate, retryWaitError, parseRetryAfter } from './retry-policy.js';
+import { quizTypeExclusions } from './settings.js';
 import { meterEnabled, decodeUsage } from './usage.js';
 /**
  * NotebookLM API client for Chrome Extension (service worker context).
@@ -497,6 +498,7 @@ function parseChunkedResponse(responseText) {
 }
 
 function extractRpcResult(chunks, rpcId) {
+  let rejectedCreate = false;
   for (const chunk of chunks) {
     if (!Array.isArray(chunk)) continue;
 
@@ -528,12 +530,23 @@ function extractRpcResult(chunks, rpcId) {
           }
         }
 
+        // Only a matching, empty CREATE_ARTIFACT frame with INVALID_ARGUMENT
+        // establishes refusal. Give any returned task ID precedence over it.
+        if (rpcId === RPCMethod.CREATE_ARTIFACT && resultData === null &&
+            Array.isArray(item[5]) && item[5][0] === 3) {
+          rejectedCreate = true;
+          continue;
+        }
         if (typeof resultData === 'string') {
           return JSON.parse(resultData);
         }
         return resultData;
       }
     }
+  }
+  if (rejectedCreate) {
+    throw Object.assign(new Error('RPC_REJECTED: Gemini Notebook rejected this artifact request.'),
+      { code: 'RPC_REJECTED', rpcCode: 3 });
   }
   throw new Error(`No result found for RPC ID: ${rpcId}`);
 }
@@ -1057,23 +1070,29 @@ async function startResumableUpload(notebookId, filename, fileSize, sourceId, mi
 }
 
 async function uploadFileBytes(uploadUrl, binaryPayload, mimeType = 'application/pdf') {
-  const response = await withRequestDeadline(signal => fetch(uploadUrl, {
-    signal,
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Accept': '*/*',
-      'Content-Type': mimeType || 'application/pdf',
-      'x-goog-authuser': '0',
-      'x-goog-upload-command': 'upload, finalize',
-      'x-goog-upload-offset': '0',
-    },
-    body: binaryPayload,
-  }), uploadDeadlineMs(binaryPayload.byteLength));
-
-  if (!response.ok) {
-    throw new Error(`Failed to upload file bytes: HTTP ${response.status} ${response.statusText}`);
-  }
+  return withRequestDeadline(async signal => {
+    const response = await fetch(uploadUrl, {
+      signal, method: 'POST', credentials: 'include',
+      headers: {
+        'Accept': '*/*',
+        'Content-Type': mimeType || 'application/pdf',
+        'x-goog-authuser': '0',
+        'x-goog-upload-command': 'upload, finalize',
+        'x-goog-upload-offset': '0',
+      },
+      body: binaryPayload,
+    });
+    if (!response.ok) throw new Error('Upload transport failure');
+    // A closed resumable session may still carry an application error.
+    // Never include this response body, upload URL or server message in logs.
+    if ((await response.text()).trimStart().startsWith('APPLICATION_ERROR;')) {
+      throw Object.assign(new Error('PDF_UPLOAD_REJECTED: Gemini Notebook rejected the PDF upload.'),
+        { code: 'PDF_UPLOAD_REJECTED' });
+    }
+    if (response.headers.get('x-goog-upload-status') !== 'final') {
+      throw new Error('Upload not confirmed');
+    }
+  }, uploadDeadlineMs(binaryPayload.byteLength));
 }
 
 function uploadDeadlineMs(byteLength) {
@@ -1086,7 +1105,7 @@ function uploadDeadlineMs(byteLength) {
  * Add a local file source to a notebook via resumable upload.
  * Returns { id, title }
  */
-async function addFileSource(notebookId, filename, fileData, mimeType = 'application/pdf') {
+async function addFileSource(notebookId, filename, fileData, mimeType = 'application/pdf', onStage = null) {
   if (!filename) {
     throw new Error('Filename is required for file upload');
   }
@@ -1097,11 +1116,18 @@ async function addFileSource(notebookId, filename, fileData, mimeType = 'applica
   }
 
   const sourceId = await registerFileSource(notebookId, filename);
+  let uploadStage = 'start';
   try {
+    await onStage?.(sourceId, uploadStage);
     const uploadUrl = await startResumableUpload(notebookId, filename, binaryPayload.byteLength, sourceId, mimeType);
+    uploadStage = 'finalize';
+    await onStage?.(sourceId, uploadStage);
     await uploadFileBytes(uploadUrl, binaryPayload, mimeType);
   } catch (error) {
-    throw mutationUncertainError(RPCMethod.ADD_SOURCE_FILE, 'The registered file upload could not be confirmed. ' + error.message);
+    if (error?.code === 'PIPELINE_STALE_RUN') throw error;
+    const safe = error?.code === 'PDF_UPLOAD_REJECTED' ? error :
+      mutationUncertainError(RPCMethod.ADD_SOURCE_FILE, 'The registered file upload could not be confirmed.');
+    throw Object.assign(safe, { sourceId, uploadStage });
   }
 
   console.log(`[NotebookLM API] Uploaded file source: ${sourceId} (${filename})`);
@@ -1300,7 +1326,7 @@ async function getSourceIds(notebookId) {
  * @param {string|null} instructions  Custom prompt/instructions text
  * Returns { taskId, status }
  */
-async function generateAudio(notebookId, sourceIds = null, language = 'en', audioLength = AudioLength.LONG, audioFormat = null, instructions = null) {
+async function generateAudio(notebookId, sourceIds = null, language = 'en', audioLength = AudioLength.LONG, audioFormat = null, instructions = null, options = {}) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
   }
@@ -1333,13 +1359,7 @@ async function generateAudio(notebookId, sourceIds = null, language = 'en', audi
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.AUDIO);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.AUDIO, options);
 }
 
 /**
@@ -1359,7 +1379,8 @@ async function generateVideo(
   videoStyle = VideoStyle.AUTO_SELECT,
   instructions = null,
   language = 'en',
-  stylePrompt = null
+  stylePrompt = null,
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1405,13 +1426,7 @@ async function generateVideo(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.VIDEO);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.VIDEO, options);
 }
 
 /**
@@ -1428,7 +1443,8 @@ async function generateReport(
   sourceIds = null,
   reportFormat = ReportFormat.STUDY_GUIDE,
   instructions = null,
-  language = 'en'
+  language = 'en',
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1494,13 +1510,7 @@ async function generateReport(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.REPORT);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.REPORT, options);
 }
 
 /**
@@ -1512,7 +1522,10 @@ async function generateReport(
  * @param {string|null} instructions  Custom prompt
  * Returns { taskId, status }
  */
-async function generateQuiz(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null) {
+async function generateQuiz(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null, language = null, options = {}) {
+  const excluded = quizTypeExclusions(options.questionTypes);
+  const quizOptions = [quantity || null, difficulty || null];
+  if (excluded.length) quizOptions.push(null, excluded);
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
   }
@@ -1538,33 +1551,24 @@ async function generateQuiz(notebookId, sourceIds = null, quantity = QuizQuantit
           2, // Variant: quiz
           null,
           instructions || null,
+          language || null,
           null,
           null,
           null,
-          null,
-          [
-            quantity || null,
-            difficulty || null,
-          ],
+          quizOptions,
         ],
       ],
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.QUIZ);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.QUIZ, options);
 }
 
 /**
  * Generate flashcards (same RPC type as quiz, isFlashcard = true).
  * Returns { taskId, status }
  */
-async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null) {
+async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null, language = null, options = {}) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
   }
@@ -1590,7 +1594,7 @@ async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQ
           1, // Variant: flashcards
           null,
           instructions || null,
-          null,
+          language || null,
           null,
           null,
           [
@@ -1602,13 +1606,7 @@ async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQ
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.QUIZ);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.QUIZ, options);
 }
 
 /**
@@ -1622,7 +1620,8 @@ async function generateSlideDeck(
   deckFormat = SlideDeckFormat.DETAILED_DECK,
   deckLength = SlideDeckLength.DEFAULT,
   instructions = null,
-  language = 'en'
+  language = 'en',
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1661,13 +1660,7 @@ async function generateSlideDeck(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.SLIDE_DECK);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.SLIDE_DECK, options);
 }
 
 /**
@@ -1808,7 +1801,8 @@ async function generateInfographic(
   orientation = InfographicOrientation.LANDSCAPE,
   detail = InfographicDetail.STANDARD,
   style = InfographicStyle.AUTO_SELECT,
-  instructions = null
+  instructions = null,
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1847,13 +1841,16 @@ async function generateInfographic(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
+  return submitArtifact(notebookId, params, ArtifactTypeCode.INFOGRAPHIC, options);
+}
 
-  return parseGenerationResult(result, ArtifactTypeCode.INFOGRAPHIC);
+async function submitArtifact(notebookId, params, type, { later = false } = {}) {
+  if (typeof later !== 'boolean') throw new TypeError('Invalid generation timing');
+  // Web CreateArtifactRequest field 7 wraps the Generate later flag. Omitting
+  // it keeps ordinary calls byte-compatible. Never retry a refused request.
+  if (later) params.push(null, null, null, [true]);
+  const result = await rpcCall(RPCMethod.CREATE_ARTIFACT, params, `/notebook/${notebookId}`, true);
+  return parseGenerationResult(result, type);
 }
 
 function parseGenerationResult(result, expectedType = null) {
@@ -1964,9 +1961,11 @@ function isMediaArtifactReady(artifact, typeCode) {
           && isValidMediaUrl(mediaList[0][0]);
       }
       case ArtifactTypeCode.VIDEO: {
-        const mediaList = artifact?.[8];
-        return Array.isArray(mediaList)
-          && mediaList.some(item => Array.isArray(item) && isValidMediaUrl(item[0]));
+        // A video variant contains media entries. A preview URL alone is not a playable video.
+        const variants = artifact?.[8];
+        return Array.isArray(variants) && variants.some(variant =>
+          Array.isArray(variant) && variant.some(entry =>
+            Array.isArray(entry) && isValidMediaUrl(entry[0])));
       }
       case ArtifactTypeCode.INFOGRAPHIC:
         return !!findInfographicUrl(artifact);

@@ -1144,5 +1144,73 @@
   "ui_a5c99ad3": {
     "message": "انتهت المتابعة المحلية. افتح هذا الدفتر للتحقّق من النتائج المجدولة أو التي يجري إنشاؤها.",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "تغيير",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "رُفض الطلب",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "جارٍ التحقق من رفع ملف PDF. لن تتم إعادة إرساله.",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "رفض Gemini Notebook ملف PDF هذا. تحقّق من الملف في دفتر الملاحظات.",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "ينطبق على جميع المخرجات باستثناء الخرائط الذهنية.",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "إذا لم تتوفر جداول البيانات، فاطلب ملف CSV في محادثة دفتر الملاحظات.",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "يمكنك إغلاق النافذة المنبثقة، لكن أبقِ Chrome مفتوحًا للمهام المتبقية.",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
+  },
+  "ui_b1917bfc": {
+    "message": "أنواع الأسئلة",
+    "description": "Question types"
+  },
+  "ui_7a5591a8": {
+    "message": "اختيار واحد",
+    "description": "Single choice"
+  },
+  "ui_75cdcfc3": {
+    "message": "عدة اختيارات",
+    "description": "Multiple select"
+  },
+  "ui_9ba2dec2": {
+    "message": "ملء الفراغات",
+    "description": "Fill in the blank"
+  },
+  "ui_6a26aed9": {
+    "message": "إجابة قصيرة",
+    "description": "Short answer"
+  },
+  "ui_b4d106b2": {
+    "message": "اختر نوعًا واحدًا على الأقل من الأسئلة.",
+    "description": "Choose at least one question type."
+  },
+  "ui_4d552aee": {
+    "message": "الإنشاء لاحقًا لهذا الدفتر فقط",
+    "description": "Generate later for this notebook"
+  },
+  "ui_de8da304": {
+    "message": "تم بلوغ الحد. يحدّد Gemini Notebook موعد إنشاء كل المخرجات المحددة. قد يستغرق ذلك ساعات.",
+    "description": "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours."
+  },
+  "ui_6a556718": {
+    "message": "للإنشاء لاحقًا، اختر دفترًا واحدًا من دون خرائط ذهنية أو جداول بيانات.",
+    "description": "Generate later requires one notebook without mind maps or data tables."
+  },
+  "ui_429c1b40": {
+    "message": "إنشاء الدفتر الآن والمخرجات لاحقًا",
+    "description": "Create notebook and generate later"
   }
 }

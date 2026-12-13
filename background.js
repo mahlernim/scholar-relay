@@ -24,7 +24,7 @@ import { activeUsage, actionLimited } from './usage.js';
  * 7. Notify + chime on completion
  */
 
-import { DEFAULT_SETTINGS } from './settings.js';
+import { DEFAULT_SETTINGS, selectedArtifacts, supportsLater, quizTypeExclusions } from './settings.js';
 import { createJobQueue, canStartNextJob, isUnfinishedJob, isUnsettledArtifactTask, MAX_QUEUED_JOBS, MAX_QUEUED_PDF_BYTES } from './job-queue.js';
 import { createQueuedPdfStore } from './queued-pdfs.js';
 import { t, errorSummary, generationLimitSummary, pdfWaitSummary } from './i18n.js';
@@ -885,7 +885,8 @@ async function failPipeline(runId, errorInput, notebookId = null) {
     if (state.pageTextFallback && ['add_source', 'wait_source'].includes(state.step) && await usePageTextFallback(state, errorInput)) return;
     const diagnostic = failureDiagnostic(errorInput, state.step);
     const finalError = diagnostic.message;
-    if (state.sources && ['wait_source', 'download_pdf'].includes(state.step)) {
+    if (state.sources && (['wait_source', 'download_pdf'].includes(state.step) ||
+        (state.step === 'upload_pdf' && diagnostic.code === 'PDF_UPLOAD_REJECTED'))) {
         await transitionRun(runId, { step: 'wait_source_choice', error: finalError, stepDetail: finalError,
             sources: state.sources.map((item, index) => index === state.sourceIndex ? { ...item, status: 'failed', error: finalError } : item) });
         kickQueue();
@@ -1024,6 +1025,7 @@ async function tickSourcePollOperation(state) {
     console.log('[Tick] Source ready, triggering artifact generation');
     const claimed = await transitionRun(runId, {
         step: 'generate_artifacts',
+        uploadUnconfirmed: false, uploadStage: null,
         stepDetail: 'Source ready! Starting generation...',
     }, { expectedSteps: ['wait_source'] });
     if (!claimed) return;
@@ -1106,7 +1108,8 @@ async function tickSourcePollOperation(state) {
                     ...(type === 'mind_map' && e?.notebookId === state.notebookId && typeof e?.noteId === 'string'
                         ? { noteId: e.noteId } : {}),
                     status: e?.code === 'TRANSIENT_MUTATION_UNCERTAIN' ? 'uncertain' : 'failed',
-                    error: e.message, code: e?.code || null, failedAt: new Date().toISOString(),
+                    error: e.message, code: e?.code || null, rpcCode: Number.isInteger(e?.rpcCode) ? e.rpcCode : null,
+                    failedAt: new Date().toISOString(),
                     retryAfterSeconds: e?.retryAfterSeconds ?? null, nextEligibleAt: e?.delayUnknown ? null : e?.nextEligibleAt ?? null });
                 if (e?.code === 'RATE_LIMITED') void refreshFailureUsage(runId, type);
             }
@@ -1118,6 +1121,8 @@ async function tickSourcePollOperation(state) {
             }, { expectedSteps: ['generate_artifacts'] });
         };
 
+        const timing = { later: state.generateLater === true };
+        if (timing.later && !supportsLater(settings)) throw new Error('Unsupported deferred artifact selection');
         const artifactRequests = [
             {
                 enabled: settings.generateAudio !== false,
@@ -1127,7 +1132,7 @@ async function tickSourcePollOperation(state) {
                     settings.language,
                     resolveAudioLength(settings.audioLength),
                     resolveAudioFormat(settings.audioFormat),
-                    settings.audioPrompt || null
+                    settings.audioPrompt || null, timing
                 ),
             },
             {
@@ -1139,7 +1144,7 @@ async function tickSourcePollOperation(state) {
                     resolveInfographicOrientation(settings.infographicOrientation),
                     resolveInfographicDetail(settings.infographicDetail),
                     resolveInfographicStyle(settings.infographicNativeStyle),
-                    buildInfographicInstructions(settings)
+                    buildInfographicInstructions(settings), timing
                 ),
             },
             {
@@ -1151,7 +1156,7 @@ async function tickSourcePollOperation(state) {
                     resolveVideoStyle(settings.videoStyle),
                     settings.videoPrompt || null,
                     settings.language,
-                    settings.videoStylePrompt || null
+                    settings.videoStylePrompt || null, timing
                 ),
             },
             {
@@ -1161,7 +1166,7 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveReportFormat(settings.reportFormat),
                     settings.reportPrompt || null,
-                    settings.language
+                    settings.language, timing
                 ),
             },
             {
@@ -1171,7 +1176,8 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveQuizQuantity(settings.quizQuantity),
                     resolveQuizDifficulty(settings.quizDifficulty),
-                    settings.quizPrompt || null
+                    settings.quizPrompt || null, settings.language,
+                    { ...timing, questionTypes: settings.quizQuestionTypes }
                 ),
             },
             {
@@ -1181,7 +1187,7 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveQuizQuantity(settings.flashcardsQuantity),
                     resolveQuizDifficulty(settings.flashcardsDifficulty),
-                    settings.flashcardsPrompt || null
+                    settings.flashcardsPrompt || null, settings.language, timing
                 ),
             },
             {
@@ -1192,7 +1198,7 @@ async function tickSourcePollOperation(state) {
                     resolveSlideDeckFormat(settings.slideDeckFormat),
                     resolveSlideDeckLength(settings.slideDeckLength),
                     settings.slideDeckPrompt || null,
-                    settings.language
+                    settings.language, timing
                 ),
             },
             {
@@ -1479,6 +1485,13 @@ async function reconcilePipelineRuntime() {
         for (const job of queue.jobs) {
             job.settings ||= { ...settings };
             if (job.cleanupStatus === 'deleting') job.cleanupStatus = 'unknown';
+            // Registration has a durable ID even if the worker exited during transfer.
+            // Resume with reads only. Never send an interrupted upload again.
+            if (job.status === 'running' && ['add_source', 'upload_pdf'].includes(job.step) &&
+                job.sourceId && ['start', 'finalize'].includes(job.uploadStage)) {
+                Object.assign(job, { step: 'wait_source', importMethod: 'file', uploadUnconfirmed: true,
+                    stepStartedAt: new Date().toISOString(), stepDetail: 'Checking the registered PDF...' });
+            }
             const action = runtimeRecoveryAction(job, false);
             if (action === 'wait_pdf_access') {
                 if (job.step !== 'wait_pdf_access') {
@@ -1508,12 +1521,29 @@ async function reconcilePipelineRuntime() {
     }
 }
 
+async function uploadRegisteredPdf(runId, notebookId, file, step) {
+    try {
+        return await addFileSource(notebookId, file.filename, file.fileData, file.mimeType || 'application/pdf',
+            async (sourceId, uploadStage) => {
+                const recorded = await transitionRun(runId, {
+                    sourceId, uploadStage, importMethod: 'file',
+                    ...(step === 'upload_pdf' ? { replacementSourceId: sourceId } : {}),
+                }, { expectedSteps: [step], condition: job => job.notebookId === notebookId });
+                if (!recorded) throw Object.assign(new Error('PDF job changed'), { code: 'PIPELINE_STALE_RUN' });
+            });
+    } catch (error) {
+        if (error?.code !== 'TRANSIENT_MUTATION_UNCERTAIN' || !error.sourceId) throw error;
+        await requireActiveRun(runId, [step]);
+        return { id: error.sourceId, uploadUnconfirmed: true, uploadStage: error.uploadStage };
+    }
+}
+
 const fallbackPdf = (runId, options) => withJobOperation(runId, () => fallbackPdfOperation(runId, options));
 const fallbackPdfOperation = createPdfFallback({
     getState,
     transition: transitionRun,
     download: downloadPdfWithPageFallback,
-    upload: (notebookId, file) => addFileSource(notebookId, file.filename, file.fileData, file.mimeType),
+    upload: (notebookId, file, runId) => uploadRegisteredPdf(runId, notebookId, file, 'upload_pdf'),
     poll: async waiting => { await chrome.alarms.create(ALARM_NAME, { periodInMinutes: PIPELINE_POLL_PERIOD_MINUTES }); checkSourceSoon(waiting); },
     fail: failPipeline,
     notify: state => notifyJobAttention(state, state.stepDetail),
@@ -1638,12 +1668,7 @@ async function runPipelineOperation(runId, pdfUrl, pageUrl, uploadFile = null, s
             assertPdfUploadSize(typeof uploadFile.fileData === 'string' ? decodedBase64ByteLength(uploadFile.fileData) : uploadFile.fileData.byteLength);
             await requireActiveRun(runId, ['add_source']);
             sourceMutationStarted = true;
-            source = await addFileSource(
-                notebook.id,
-                uploadFile.filename,
-                uploadFile.fileData,
-                uploadFile.mimeType || 'application/pdf'
-            );
+            source = await uploadRegisteredPdf(runId, notebook.id, uploadFile, 'add_source');
         } else {
             if (typeof pdfUrl === 'string' && pdfUrl.startsWith('file://')) {
                 throw new Error('Local PDF detected. Use local upload mode instead of URL mode.');
@@ -1674,6 +1699,8 @@ async function runPipelineOperation(runId, pdfUrl, pageUrl, uploadFile = null, s
         // All state needed for polling is now in chrome.storage.local.
         const polling = await transitionRun(runId, {
             sourceId: source.id,
+            uploadUnconfirmed: !!source.uploadUnconfirmed,
+            uploadStage: source.uploadStage || null,
             step: 'wait_source',
             stepDetail: `Waiting for ${ingestionLabel} (checking every ~30s)...`,
             stepStartedAt: new Date().toISOString(),
@@ -1705,10 +1732,8 @@ async function runPipelineOperation(runId, pdfUrl, pageUrl, uploadFile = null, s
 // =========================================================================
 
 function assertArtifactSelection(settings) {
-    if (settings.generateAudio !== false || [
-        'generateInfographic', 'generateVideo', 'generateReport', 'generateQuiz',
-        'generateFlashcards', 'generateSlideDeck', 'generateMindMap', 'generateDataTable',
-    ].some(key => !!settings[key])) return;
+    if (settings.generateQuiz) quizTypeExclusions(settings.quizQuestionTypes);
+    if (selectedArtifacts(settings).length) return;
     const error = new Error('Select at least one artifact before starting.');
     error.code = 'NO_ARTIFACT_SELECTED';
     throw error;
@@ -1751,7 +1776,8 @@ async function advanceCombinedSource(runId) {
         originalPdfUrl: source.pdfUrl, sourceType: source.sourceType, pdfEvidence: source.pdfEvidence,
         importMethod: 'url', fallbackAttempted: false, fallbackUploadStarted: false, failedUrlSourceId: null,
         pageTextClaimed: false, pageTextFailure: null, retryDeadline: null,
-        sourceId: null, step: 'add_source', stepDetail: 'Adding selected source...',
+        sourceId: null, uploadStage: null, uploadUnconfirmed: false, replacementSourceId: null,
+        step: 'add_source', stepDetail: 'Adding selected source...',
         sources: state.sources.map((item, index) => index === nextIndex ? { ...item, status: 'importing' } : item) });
     if (!claimed) return true;
     try {
@@ -1789,6 +1815,11 @@ async function startPipelineRequest(message, uploadFile = null) {
     await ensureBootReconciled();
     const settings = { ...DEFAULT_SETTINGS, ...(message.settings || await getSettings()) };
     assertArtifactSelection(settings);
+    // Timing is a per-notebook choice, never a preference inherited by other jobs.
+    if (message.generateLater !== undefined && (typeof message.generateLater !== 'boolean' ||
+        (message.generateLater && !supportsLater(settings)))) {
+        throw Object.assign(new Error('Unsupported deferred artifact selection'), { code: 'UNSUPPORTED_DEFERRED_REQUEST' });
+    }
     const sources = validateCombinedSources(message.sources);
     if (sources) message = { ...message, ...sources[0], sourceTitle: normalizeSourceTitle(message.notebookTitle) || normalizeSourceTitle(message.sourceTitle) };
     let file = null;
@@ -1822,7 +1853,7 @@ async function startPipelineRequest(message, uploadFile = null) {
             }
             const job = {
                 ...INITIAL_STATE, sources, sourceIndex: 0, status: 'queued', runId, requestId: message.requestId || runId,
-                step: 'queued', queuedAt: new Date().toISOString(), settings,
+                step: 'queued', queuedAt: new Date().toISOString(), settings, generateLater: message.generateLater === true,
                 pdfUrl: file ? file.filename : message.pdfUrl,
                 sourceType: file ? 'pdf' : (message.sourceType || 'pdf'),
                 pageUrl: message.pageUrl || null, pageTabId: Number.isInteger(message.pageTabId) ? message.pageTabId : null,

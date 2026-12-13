@@ -283,5 +283,22 @@
   "Gemini Notebook opened an access page. Open Notebook in your browser and check access.": "Gemini Notebook ने ऐक्सेस पेज खोला है। ब्राउज़र में Notebook खोलकर ऐक्सेस जाँचें।",
   "Scheduled": "निर्धारित",
   "Gemini Notebook will generate scheduled artifacts later. You can close Chrome.": "Gemini Notebook निर्धारित सामग्री बाद में बनाएगा। आप Chrome बंद कर सकते हैं।",
-  "Local monitoring ended. Check this notebook for scheduled or running results.": "स्थानीय निगरानी समाप्त हो गई है। निर्धारित या बन रहे परिणामों के लिए यह नोटबुक देखें।"
+  "Local monitoring ended. Check this notebook for scheduled or running results.": "स्थानीय निगरानी समाप्त हो गई है। निर्धारित या बन रहे परिणामों के लिए यह नोटबुक देखें।",
+  "Change": "बदलें",
+  "Request rejected": "अनुरोध अस्वीकार हुआ",
+  "Checking the PDF upload. It will not be sent again.": "PDF अपलोड की जाँच हो रही है। फ़ाइल दोबारा नहीं भेजी जाएगी।",
+  "Gemini Notebook rejected this PDF. Check the file in the notebook.": "Gemini Notebook ने PDF अस्वीकार कर दी। नोटबुक में फ़ाइल जाँचें।",
+  "Applies to all artifacts except mind maps.": "माइंड मैप के अलावा सभी नतीजों पर लागू होता है।",
+  "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "अगर डेटा टेबल उपलब्ध नहीं है, तो नोटबुक चैट में CSV माँगें।",
+  "You can close this popup, but keep Chrome open for the remaining work.": "यह पॉप-अप बंद कर सकते हैं, लेकिन बाकी काम के लिए Chrome खुला रखें।",
+  "Question types": "सवालों के प्रकार",
+  "Single choice": "एक विकल्प",
+  "Multiple select": "कई विकल्प",
+  "Fill in the blank": "खाली जगह भरें",
+  "Short answer": "छोटा जवाब",
+  "Choose at least one question type.": "कम से कम एक प्रकार का सवाल चुनें।",
+  "Generate later for this notebook": "इस नोटबुक के लिए बाद में जनरेट करें",
+  "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.": "सीमा पूरी हो गई। Gemini Notebook चुने गए सभी नतीजों का समय तय करेगा। इसमें कई घंटे लग सकते हैं।",
+  "Generate later requires one notebook without mind maps or data tables.": "बाद में जनरेट करने के लिए माइंड मैप और डेटा टेबल के बिना एक नोटबुक चुनें।",
+  "Create notebook and generate later": "नोटबुक बनाएँ और बाद में जनरेट करें"
 }

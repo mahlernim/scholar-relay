@@ -25,7 +25,7 @@ export async function queueStatusSmoke({ popup, evaluate, reload, root }) {
     ];
     const unknownHint = 'Some requests may still be running in Gemini Notebook. Check this notebook for the result.';
     const failedHint = 'Some requests failed. Check this notebook for details.';
-    const scheduledHint = 'Gemini Notebook will generate scheduled artifacts later. You can close Chrome.';
+    const localHint = 'You can close this popup, but keep Chrome open for the remaining work.';
     const handedOffHint = 'Local monitoring ended. Check this notebook for scheduled or running results.';
     const results = [];
     for (const locale of ['en', 'ko', 'ja', 'es', 'fr', 'de', 'pt_BR', 'zh_CN', 'it', 'zh_TW', 'hi', 'ar', 'nl', 'es_419']) {
@@ -45,7 +45,7 @@ export async function queueStatusSmoke({ popup, evaluate, reload, root }) {
                 const view = await evaluate(popup, `(async () => {
                     await globalThis.__smoke.refreshQueue();
                     document.getElementById('finished-jobs').open=true;
-                    return { width:document.documentElement.scrollWidth, cards:[...document.querySelectorAll('[data-job]')].map(card=>({
+                    return { width:document.documentElement.scrollWidth, advice:document.getElementById('queue-guidance').innerText, cards:[...document.querySelectorAll('[data-job]')].map(card=>({
                         id:card.dataset.job, phase:card.querySelector('.job-phase-label').textContent,
                         count:card.querySelector('.job-ready-count')?.textContent,
                         hint:card.querySelector('.job-hint').textContent,
@@ -65,6 +65,7 @@ export async function queueStatusSmoke({ popup, evaluate, reload, root }) {
                     }))};
                 })()`);
                 assert(view.width <= width, `${locale} ${width}px status queue overflow`);
+                assert(view.advice === expected(localHint), `${locale} suggests closing Chrome with unresolved jobs`);
                 assert(view.cards.length === fixtures.length, `${locale} status queue lost a job`);
                 for (const card of view.cards) {
                     const mixed = card.id === 'status-mixed';
@@ -73,11 +74,18 @@ export async function queueStatusSmoke({ popup, evaluate, reload, root }) {
                     const handedOff = card.id === 'status-handoff';
                     assert(card.phase === expected(mixed ? 'Generating' : deferred ? 'Scheduled' : 'Needs checking'), `${locale} ${card.id} phase contradicts the task outcomes`);
                     assert(card.active === mixed, `${locale} ${card.id} activity contradicts the task outcomes`);
-                    assert(card.hint === expected(failedOnly ? failedHint : deferred ? scheduledHint : handedOff ? handedOffHint : unknownHint), `${locale} ${card.id} handoff hint contradicts the task outcomes`);
+                    assert(card.hint === (deferred ? '' : expected(failedOnly ? failedHint : handedOff ? handedOffHint : unknownHint)), `${locale} ${card.id} handoff hint contradicts the task outcomes`);
                     assert(card.count === expected('$1/$2 ready', [failedOnly || deferred || handedOff ? 1 : 0, 2]), `${locale} ${card.id} lost the ready count`);
                     assert(card.phaseFits && card.labelFits && card.hintFits,
                         `${locale} ${width}px ${card.id} status text is clipped ${JSON.stringify(card.metrics)}`);
                 }
+                const partial = await evaluate(popup, `(() => {
+                    document.querySelector('[data-show="status-failed"]').click();
+                    return { items:[...document.querySelectorAll('.result-list li b')].map(el=>el.textContent),
+                        celebrating:!!document.querySelector('.completed-box .icon'), width:document.documentElement.scrollWidth };
+                })()`);
+                assert(partial.items.join(',') === [expected('Ready'), expected('Failed')].join(',') &&
+                    !partial.celebrating && partial.width <= width, `${locale} partial results hidden or celebrated`);
                 results.push({ locale, width, ...view });
                 await evaluate(popup, `document.getElementById('job-queue').scrollIntoView({block:'start'})`);
                 await popup.call('Page.bringToFront');
@@ -93,6 +101,19 @@ export async function queueStatusSmoke({ popup, evaluate, reload, root }) {
                 }
             }
             if (locale === 'en') {
+                const focusCheck = await evaluate(popup, `(async () => {
+                    const set=async jobs=>{await chrome.runtime.sendMessage({type:'SMOKE_SET_QUEUE',queue:{version:1,paused:false,jobs}});await __smoke.refreshQueue()};
+                    const audio={runId:'first',sourceTitle:'Audio',status:'running',step:'wait_artifacts',tasks:[{taskId:'one',type:'audio',status:'in_progress'}]};
+                    const next={runId:'second',status:'queued',step:'queued',sourceTitle:'Waiting'};
+                    await set([audio,next]);
+                    const title=document.querySelector('[data-show="first"]'); title.focus(); title.click();
+                    const local=document.body.innerText;
+                    await set([audio,{...audio,runId:'second'}]);
+                    return {local,remote:document.body.innerText,focused:document.activeElement.dataset.show};
+                })()`);
+                assert(focusCheck.local.includes('keep Chrome open') && !focusCheck.local.includes('close Chrome') &&
+                    focusCheck.remote.includes('close Chrome') && !focusCheck.remote.includes('keep Chrome open') &&
+                    focusCheck.focused === 'first', 'Mixed queue guidance or focused job did not survive a refresh');
                 const priorityJobs = [
                     { ...fixtures[2], runId: 'status-limit', tasks: [completed, { ...failed, code: 'RATE_LIMITED' }], nextEligibleAt: now + 3600000 },
                     { ...fixtures[2], runId: 'status-retry', nextEligibleAt: now + 3600000 },

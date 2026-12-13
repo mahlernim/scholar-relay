@@ -1,6 +1,6 @@
 # Privacy Policy for ScholarRelay
 
-Last updated: November 5, 2026
+Last updated December 13, 2026
 
 ScholarRelay is an independent browser extension that helps a user add a PDF or webpage to the user's own Gemini Notebook account (formerly NotebookLM) and request artifacts. It is not affiliated with, authorized by, or endorsed by Google.
 
@@ -52,8 +52,8 @@ Selection drafts remain in session storage. Notebook mode and enabled origins ar
 
 ## Local storage and retention
 
-- Settings and custom instructions remain in Chrome local extension storage until the user changes them or removes the extension.
-- The paper queue stores source URLs, titles, a settings snapshot for each job, Gemini Notebook identifiers, progress, and available artifact duration and counts. Audio tasks also retain compact submitted and returned language, format, length and instruction-presence values without duplicating custom prompt text. It holds up to 20 unfinished jobs and normally retains up to 50 finished jobs. Clear finished jobs removes ordinary finished history. Jobs whose local monitoring ended while scheduled work remained unresolved, and jobs with uncertain or ongoing notebook deletion, are preserved beyond that history limit and are not removed by Clear finished jobs. Their source details, notebook links, and artifact identifiers remain available for checking. Removing the extension deletes the queue.
+- Settings, including quiz question types, and custom instructions remain in Chrome local extension storage until the user changes them or removes the extension.
+- The paper queue stores source URLs, titles, a settings snapshot and the immediate or deferred generation choice for each job, Gemini Notebook identifiers, progress, and available artifact duration and counts. Audio tasks also retain compact submitted and returned language, format, length and instruction-presence values without duplicating custom prompt text. It holds up to 20 unfinished jobs and normally retains up to 50 finished jobs. Clear finished jobs removes ordinary finished history. Jobs whose local monitoring ended while scheduled work remained unresolved, and jobs with uncertain or ongoing notebook deletion, are preserved beyond that history limit and are not removed by Clear finished jobs. Their source details, notebook links, and artifact identifiers remain available for checking. Removing the extension deletes the queue.
 - Queued PDF bytes are stored in IndexedDB, with a 40 MiB limit per file and 100 MiB combined limit. They are removed after upload, failure, or removal of the queued job. Cleanup interrupted by browser shutdown finishes when the extension next starts. Gemini Notebook authentication values are never saved to persistent storage.
 - Website permissions remain until the user revokes them in Chrome or removes the extension.
 - Retry eligibility times and bounded operation deadlines are saved locally so worker restarts do not bypass a server wait. They contain no authentication tokens. Page-text recovery claims and replacement-source identifiers are retained with the job to prevent duplicate uploads after interruption.
@@ -68,7 +68,7 @@ The use of information received from Chrome APIs complies with the Chrome Web St
 
 ## Security
 
-Gemini Notebook requests use HTTPS. Direct PDF downloads use the source URL selected by the user, which may use HTTP or HTTPS. The extension bundles all executable code inside the extension package and does not load or execute remote code. Because the consumer Gemini Notebook web interface does not provide a supported public API for this workflow, compatibility may change when the service changes.
+Gemini Notebook requests use HTTPS. Direct PDF downloads use the source URL selected by the user, which may use HTTP or HTTPS. The extension bundles all executable code inside the extension package and does not load or execute remote code. The [Gemini Notebook API preview](https://developers.google.com/notebook/docs) covers notebook and source operations. Artifact generation remains on the [API roadmap](https://developers.google.com/notebook/docs/roadmap). The extension uses the signed-in web session for this workflow. Service changes may affect compatibility.
 
 ## Contact
 

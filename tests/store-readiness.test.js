@@ -139,3 +139,21 @@ test('PDF permission helpers request only a different HTTP origin', () => {
   assert.equal(needsOptionalPdfAccess('https://example.org/page', 'https://example.org/paper.pdf'), false);
   assert.equal(needsOptionalPdfAccess('https://example.org/page', 'https://cdn.example.org/paper.pdf'), true);
 });
+
+test('1.6.0 release materials retain all localized disclosures and both notes', async () => {
+  const read = file => readFile(new URL('../docs/releases/' + file, import.meta.url), 'utf8');
+  const [notes, previous, current] = await Promise.all([
+    read('v1.6.0.md'), read('v1.5.6-store-listing.md'), read('v1.6.0-store-listing.md'),
+  ]);
+  const sections = contents => contents.trim().split(/^## /m).slice(1).map(section => section.trim().split(/\r?\n\r?\n/));
+  assert.deepEqual(sections(notes).map(([name]) => name), ['English', '한국어']);
+  const oldListings = sections(previous);
+  const listings = sections(current);
+  assert.equal(listings.length, 14);
+  for (const [index, [name, ...body]] of listings.entries()) {
+    assert.equal(name, oldListings[index][0]);
+    assert.ok(body.join('\n\n').length <= 16000, name);
+    assert.match(body[3], /CSV/, name);
+    assert.deepEqual(body.slice(4), oldListings[index].slice(4), name);
+  }
+});

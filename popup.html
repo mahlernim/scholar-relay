@@ -135,24 +135,26 @@
     }
 
     .artifact-summary {
-      display: block;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
       width: 100%;
-      margin: 5px 0 2px;
-      padding: 3px 0;
+      margin: 3px 0 6px;
+      padding: 5px 0;
       border: 0;
       background: none;
-      color: var(--text-dim);
+      color: var(--text);
       font: inherit;
-      font-size: 11px;
+      font-size: 12px;
       line-height: 1.4;
       text-align: start;
       cursor: pointer;
       overflow-wrap: anywhere;
     }
 
-    .artifact-summary::before {
-      content: '\2699\FE0E\00a0' / '';
-    }
+    .artifact-summary b { color: var(--accent); flex-shrink: 0; max-width: 40%; }
+    .artifact-summary span { min-width: 0; }
 
     .artifact-summary:hover {
       color: var(--accent);
@@ -416,9 +418,46 @@
       display: block;
     }
 
-    #settings-panel.open ~ #content, #settings-panel.open ~ #job-queue {
+    #settings-panel.open ~ #content, #settings-panel.open ~ #job-queue,
+    #settings-panel.open ~ #queue-guidance,
+    #settings-panel.artifact-view .settings-group:not(.settings-group-artifacts),
+    #settings-panel.artifact-view .settings-group-artifacts > .s-help + .s-help {
       display: none;
     }
+
+    #settings-panel.artifact-view .settings-inner { max-height: 424px; }
+    #settings-panel.artifact-view .settings-group-artifacts { border-top: none; }
+    #queue-guidance {
+      margin: 8px 0;
+      border-inline-start: 3px solid var(--success);
+      border-radius: 4px;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 7px 9px;
+      color: #07583a;
+      background: #e4f5ed;
+      overflow-wrap: anywhere;
+    }
+    #queue-guidance.local { background: #fff4df; color: #724300; border-color: var(--warning); }
+    .question-options { border: 0; margin-bottom: 9px; min-width: 0; }
+    #sec-quiz:not(:has(#s-generateQuiz:checked)) .question-options { display: none; }
+    .question-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 7px; }
+    .question-grid label, .later-option label { display: flex; align-items: center; gap: 6px; font-size: 12px; min-height: 26px; cursor: pointer; overflow-wrap: anywhere; }
+    .question-grid input, .later-option input { accent-color: var(--accent); width: 15px; height: 15px; flex: none; }
+    .question-grid input:focus-visible, .later-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #question-warning { color: var(--warning); font-size: 12px; }
+    .later-option { margin: 0 0 8px; padding: 7px 9px; border-radius: var(--radius); border: 1px solid #e2c896; background: #fff9ed; }
+    .later-option label { font-weight: 600; }
+    .later-option [hidden] { display: none; }
+    .later-option .s-help { color: #694208; line-height: 1.4; overflow-wrap: anywhere; }
+    .task-summary { font-size: 12px; margin-block: 4px 6px; line-height: 1.4; overflow-wrap: anywhere; }
+    .job-hint:empty { display: none; }
+    .job-phase + .job-hint:empty + .job-actions { margin-top: 6px; }
+    .completed-box.partial, .completed-box.partial .msg { color: var(--warning); }
+    .result-list { margin: 7px 0; list-style: none; padding: 6px 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
+    .result-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; overflow-wrap: anywhere; }
+    .result-list b { color: var(--warning); text-align: end; }
+    .result-list .ready b { color: var(--success); }
 
     /* Artifact warning */
     #artifact-warning {
@@ -799,7 +838,7 @@
       <h1>ScholarRelay</h1>
       <div class="subtitle">Send papers to Gemini Notebook</div>
     </div>
-    <button class="btn-gear" id="btn-gear" title="Settings">⚙️</button>
+    <button class="btn-gear" id="btn-gear" title="Settings" aria-controls="settings-panel" aria-expanded="false">⚙️</button>
   </div>
 
   <!-- SETTINGS PANEL -->
@@ -858,7 +897,7 @@
               <option value="pt">Portuguese</option>
             </select>
           </div>
-        <div class="s-help" id="language-scope">Applies to audio, video, reports, infographics, slide decks, and data tables.</div>
+        <div class="s-help" id="language-scope">Applies to all artifacts except mind maps.</div>
 
         <div class="s-help">The interface follows Chrome's language. Artifact language is independent.</div>
 
@@ -996,6 +1035,16 @@
           <span class="s-section-arrow">▸</span>
         </div>
         <div class="s-section-content">
+          <fieldset class="question-options">
+            <legend class="s-label">Question types</legend>
+            <div class="question-grid">
+              <label><input type="checkbox" name="quizType" value="2" checked>Single choice</label>
+              <label><input type="checkbox" name="quizType" value="3" checked>Multiple select</label>
+              <label><input type="checkbox" name="quizType" value="1" checked>Fill in the blank</label>
+              <label><input type="checkbox" name="quizType" value="4" checked>Short answer</label>
+            </div>
+            <p id="question-warning" role="status" hidden>Choose at least one question type.</p>
+          </fieldset>
           <div class="s-field">
             <span class="s-label">Quantity</span>
             <div class="s-radio-group">
@@ -1202,7 +1251,8 @@
         <div class="s-section-content">
           <div class="s-field">
             <span class="s-label">Custom instructions</span>
-            <textarea id="s-dataTablePrompt" class="s-textarea" dir="auto"
+            <p class="s-help" id="table-help">Data tables may be unavailable. Ask for CSV in notebook chat instead.</p>
+            <textarea aria-describedby="table-help" id="s-dataTablePrompt" class="s-textarea" dir="auto"
               placeholder="e.g. Extract all numerical results into a comparison table."></textarea>
           </div>
         </div>
@@ -1251,6 +1301,7 @@
     </div>
   </div>
 
+  <p id="queue-guidance" role="status" hidden></p>
   <section id="job-queue" aria-label="Paper queue"></section>
   <script type="module" src="popup.js"></script>
 </body>

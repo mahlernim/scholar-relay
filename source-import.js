@@ -52,12 +52,13 @@ export function createPdfFallback({ getState, transition, download, upload, poll
         stepDetail: 'Uploading the PDF into the same notebook. Any failed URL source is kept.',
       }, { expectedSteps: ['download_pdf'] });
       if (!uploading) return false;
-      const source = await upload(state.notebookId, payload);
+      const source = await upload(state.notebookId, payload, runId);
       if (!source?.id) throw new Error('Upload returned no source ID. Open the notebook before retrying.');
       const waiting = await transition(runId, {
         importMethod: 'file', sourceId: source.id, replacementSourceId: source.id,
         step: 'wait_source', stepStartedAt: new Date().toISOString(),
-        stepDetail: 'Replacement PDF uploaded. Waiting for processing...',
+        uploadUnconfirmed: !!source.uploadUnconfirmed, uploadStage: source.uploadStage || null,
+        stepDetail: source.uploadUnconfirmed ? 'Checking the registered PDF...' : 'Replacement PDF uploaded. Waiting for processing...',
       }, { expectedSteps: ['upload_pdf'] });
       if (waiting) await poll(waiting);
       return !!waiting;

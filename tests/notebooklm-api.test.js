@@ -569,7 +569,7 @@ test('file upload registers with the migrated block and sends the MIME type', as
     }
     if (url === 'https://upload.example/finalize') {
       finalized = true;
-      return mockResponse();
+      return mockResponse({ headers: { 'x-goog-upload-status': 'final' } });
     }
     throw new Error(`Unexpected URL ${url}`);
   });
@@ -674,6 +674,9 @@ test('quiz and flashcard options serialize as quantity then difficulty', async (
     QuizQuantity.FEWER, QuizDifficulty.HARD
   );
 
+  await generateQuiz('notebook-id-12345', ['source-id-12345'], 3, 3, 'test', 'ko');
+  await generateFlashcards('notebook-id-12345', ['source-id-12345'], 1, 3, 'test', 'ko');
+  assert.deepEqual(captured.slice(2).map(params => params[2][9][1].slice(2, 4)), [['test', 'ko'], ['test', 'ko']]);
   assert.deepEqual(captured[0][2][9][1][7], [3, 3]);
   assert.deepEqual(captured[1][2][9][1][6], [1, 3]);
 });
@@ -1011,7 +1014,8 @@ test('missing mutation envelopes and malformed artifact IDs remain uncertain', a
 test('initial completed media needs usable output for each media artifact type', async () => {
   const cases = [
     [generateAudio, 1, artifact => { artifact[6] = []; artifact[6][5] = [['https://example.org/audio.mp3']]; }],
-    [generateVideo, 3, artifact => { artifact[8] = [['https://example.org/video.mp4']]; }],
+    [generateVideo, 3, artifact => { artifact[8] = [null, null, null, null,
+      [['https://example.org/video.mp4', 4, 'video/mp4']]]; }],
     [generateInfographic, 7, artifact => { artifact[14] = [null, null, [[null, ['https://example.org/image.png']]]]; }],
     [generateSlideDeck, 8, artifact => { artifact[16] = [null, null, null, 'https://example.org/slides.pdf']; }],
   ];
@@ -1022,6 +1026,34 @@ test('initial completed media needs usable output for each media artifact type',
     assert.equal((await generate('notebook-id-12345', ['source-id-12345'])).status, 'in_progress');
     addMedia(artifact);
     assert.equal((await generate('notebook-id-12345', ['source-id-12345'])).status, 'completed');
+  }
+});
+
+test('video completion needs a playable nested entry on creation and polling', async () => {
+  // Sanitized shape from notebooklm-py f72b808, tests/cassettes/web/artifacts_list_video.yaml.
+  const url = 'https://example.org/video.mp4';
+  const image = 'https://example.org/poster.png';
+  const ready = [url, 4, 'video/mp4'];
+  for (const [metadata, serverStatus, expected] of [
+    [[null, image, null, image, [[null], ready], [90, 0]], 3, 'completed'],
+    [[[[url, 4, 'video/mp4']]], 3, 'completed'],
+    [[null, image, null, image, [[]], [90, 0]], 3, 'in_progress'],
+    [[null, null, null, null, [['']], [90]], 3, 'in_progress'],
+    [[[url]], 3, 'in_progress'],
+    [[null, null, null, null, [ready]], 2, 'in_progress'],
+  ]) {
+    reset();
+    const artifact = ['video-id-12345', 'Video', 3, null, serverStatus];
+    artifact[8] = metadata;
+    installFetch(request => {
+      if (request.endsWith('/')) return tokenResponse();
+      const method = new URL(request).searchParams.get('rpcids');
+      return rpcResponse(method, method === __testing.RPCMethod.LIST_ARTIFACTS ? [[artifact]] : [artifact]);
+    });
+    const created = await generateVideo('notebook-id-12345', ['source-id-12345']);
+    const listed = await listArtifactStatuses('notebook-id-12345');
+    assert.equal(created.status, expected);
+    assert.equal(listed.get(artifact[0]).status, expected);
   }
 });
 
@@ -1066,4 +1098,96 @@ test('a failed registered upload remains uncertain and never repeats registratio
   await assert.rejects(addFileSource('notebook-id-12345', 'paper.pdf', [1, 2, 3]), { code: 'TRANSIENT_MUTATION_UNCERTAIN' });
   assert.equal(registrations, 1);
   assert.equal(finalizations, 1);
+});
+
+test('only an explicit artifact rejection for the matching call is conclusive', async () => {
+  const id = __testing.RPCMethod.CREATE_ARTIFACT;
+  const frame = (code, method = id) => ['wrb.fr', method, null, null, null, code];
+  const accepted = ['wrb.fr', id, JSON.stringify([['scheduled-task-1', null, 9, null, 7]])];
+  const unknown = 'TRANSIENT_MUTATION_UNCERTAIN';
+  for (const [frames, expected] of [
+    [[frame([3])], 'RPC_REJECTED'],
+    [[frame([13])], unknown], [[frame(null)], unknown], [[frame(['3'])], unknown],
+    [[frame([3], 'wrong')], unknown], [[frame([3], 'wrong'), frame(null)], unknown],
+    [[frame([8, null, [['UserDisplayableError']]])], 'RATE_LIMITED'],
+    [[accepted, frame([3])], 'scheduled'], [[frame([3]), accepted], 'scheduled'],
+  ]) {
+    const calls = installFetch(url => url.endsWith('/') ? tokenResponse() :
+      mockResponse({ body: ")]}'\n" + JSON.stringify(frames) }));
+    const result = generateDataTable('notebook-id-12345', ['source-id-12345']);
+    if (expected === 'scheduled') assert.equal((await result).taskId, 'scheduled-task-1');
+    else await assert.rejects(result, { code: expected, ...(expected === 'RPC_REJECTED' ? { rpcCode: 3 } : {}) });
+    assert.equal(calls.filter(c => c.url.includes('batchexecute')).length, 1);
+  }
+});
+
+test('a registered PDF needs an explicit final acknowledgement, with no private server detail or replay', async () => {
+  for (const [status, body, code] of [
+    ['final', 'OK', null], ['active', '', 'TRANSIENT_MUTATION_UNCERTAIN'],
+    [null, 'OK', 'TRANSIENT_MUTATION_UNCERTAIN'],
+    ['final', '  APPLICATION_ERROR;private.example', 'PDF_UPLOAD_REJECTED'],
+    ['final', null, 'TRANSIENT_MUTATION_UNCERTAIN'],
+  ]) {
+    const stages = [];
+    const calls = installFetch(url => {
+      if (url.endsWith('/')) return tokenResponse();
+      if (url.includes('batchexecute')) return rpcResponse(__testing.RPCMethod.ADD_SOURCE_FILE, [['source-id-12345']]);
+      if (url.includes('/upload/_/')) return mockResponse({ headers: { 'x-goog-upload-url': 'https://upload.example/finalize' } });
+      if (body === null) throw new Error('private.example');
+      return mockResponse({ headers: status ? { 'x-goog-upload-status': status } : {}, body });
+    });
+    const result = addFileSource('notebook-id-12345', 'paper.pdf', [1, 2, 3], 'application/pdf',
+      async (id, stage) => stages.push([id, stage]));
+    if (!code) assert.equal((await result).id, 'source-id-12345');
+    else await assert.rejects(result, error => {
+      assert.doesNotMatch(error.message, /private.example/);
+      return error.sourceId === 'source-id-12345' && error.code === code && error.uploadStage === 'finalize';
+    });
+    assert.deepEqual(stages, [['source-id-12345', 'start'], ['source-id-12345', 'finalize']]);
+    assert.equal(calls.filter(c => c.options.method === 'POST').length, 3);
+  }
+});
+
+test('seven supported builders opt into deferred generation without changing the artifact descriptor', async () => {
+  const params = [];
+  installFetch((url, options) => {
+    if (url.endsWith('/')) return tokenResponse();
+    params.push(decodeRpcParams(options));
+    return rpcResponse(__testing.RPCMethod.CREATE_ARTIFACT, [['scheduled-task-1', null, 1, null, 7]]);
+  });
+  for (const [generate, position] of [[generateAudio, 6], [generateVideo, 7], [generateReport, 5],
+    [generateQuiz, 6], [generateFlashcards, 6], [generateSlideDeck, 6], [generateInfographic, 7]]) {
+    const args = ['notebook-id-12345', ['source-id-12345'], ...Array(position - 2).fill(undefined)];
+    await generate(...args);
+    const scheduled = await generate(...args, { later: true });
+    assert.equal(scheduled.taskId, 'scheduled-task-1');
+    assert.equal(scheduled.status, 'scheduled');
+    assert.equal(params.at(-2).length, 3);
+    assert.deepEqual(params.at(-1), [...params.at(-2), null, null, null, [true]], generate.name);
+  }
+  await assert.rejects(generateAudio('notebook-id-12345', ['source-id-12345'], 'en', 2, 1, null, { later: 'false' }), /timing/);
+  assert.equal(params.length, 14);
+});
+
+test('quiz types serialize only the excluded codes and compose with language, prompt and later', async () => {
+  const params = [];
+  installFetch((url, options) => {
+    if (url.endsWith('/')) return tokenResponse();
+    params.push(decodeRpcParams(options));
+    return rpcResponse(__testing.RPCMethod.CREATE_ARTIFACT, [['quiz-task-12345', null, 4, null, 1]]);
+  });
+  const args = ['notebook-id-12345', ['source-id-12345'], QuizQuantity.MORE, QuizDifficulty.HARD, 'Practice', 'ko'];
+  for (let mask = 1; mask <= 15; mask++) {
+    const types = [1, 2, 3, 4].filter(code => mask & (1 << (code - 1)));
+    const avoid = [1, 2, 3, 4].filter(code => !types.includes(code));
+    await generateQuiz(...args, { questionTypes: types.reverse(), later: true });
+    const actual = params.at(-1);
+    assert.deepEqual(actual[2][9][1].slice(2, 4), ['Practice', 'ko']);
+    assert.deepEqual(actual[2][9][1][7], avoid.length ? [3, 3, null, avoid] : [3, 3]);
+    assert.deepEqual(actual[6], [true]);
+  }
+  for (const bad of [[], [1, 1], [0], [5], ['1'], [true], null, 'all']) {
+    await assert.rejects(generateQuiz(...args, { questionTypes: bad }), { code: 'INVALID_QUIZ_TYPES' });
+  }
+  assert.equal(params.length, 15);
 });

@@ -57,12 +57,18 @@ export function artifactStatusLabel(status) {
         pending: 'Waiting', scheduled: 'Scheduled', uncertain: 'Needs checking' }[status] || 'Waiting');
 }
 
+export function taskStatusLabel(task) {
+    if (task.status === 'failed' && task.code === 'RPC_REJECTED' && task.rpcCode === 3) return t('Request rejected');
+    return artifactStatusLabel(task.status);
+}
+
 export function progressDetail(state) {
+    if (state.step === 'wait_source' && state.uploadUnconfirmed) return t('Checking the PDF upload. It will not be sent again.');
     // Presentation is derived from stable state, so old saved English states work too.
     if (state.step === 'wait_artifacts') {
         const tasks = state.tasks || [];
         const summary = t('$1 of $2 artifacts ready.', [tasks.filter(task => task.status === 'completed').length, tasks.length]);
-        const details = tasks.map(task => `${artifactLabel(task.type)} · ${artifactStatusLabel(task.status)}`);
+        const details = tasks.map(task => `${artifactLabel(task.type)} · ${taskStatusLabel(task)}`);
         return [summary, ...details].join('\n');
     }
     return t({
@@ -90,6 +96,7 @@ export function generationLimitSummary(tasks = [], resetAt = null) {
 export function errorSummary(detail) {
     const text = typeof detail === 'object' ? String(detail?.message || detail?.error || '') : String(detail || '');
     const code = detail?.code || text.match(/^([A-Z_]+):/)?.[1];
+    if (code === 'PDF_UPLOAD_REJECTED') return t('Gemini Notebook rejected this PDF. Check the file in the notebook.');
     if (code === 'SESSION_UNAVAILABLE') return t('Gemini Notebook is temporarily unreachable. Try connecting again later.');
     if (code === 'SESSION_UNRECOGNIZED') return t('Could not recognize the Gemini Notebook session. Open Gemini Notebook and check the details.');
     if (code === 'SESSION_ACCESS_REQUIRED') return t('Gemini Notebook opened an access page. Open Notebook in your browser and check access.');

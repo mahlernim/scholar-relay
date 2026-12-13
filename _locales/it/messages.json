@@ -1144,5 +1144,73 @@
   "ui_a5c99ad3": {
     "message": "Il monitoraggio locale è terminato. Controlla questo notebook per i risultati programmati o in corso.",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "Modifica",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "Richiesta rifiutata",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "Verifica del caricamento del PDF. Il file non verrà inviato di nuovo.",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook ha rifiutato il PDF. Controlla il file nel notebook.",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "Si applica a tutti i risultati tranne le mappe mentali.",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "Se le tabelle di dati non sono disponibili, chiedi un CSV nella chat del notebook.",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "Puoi chiudere questo popup, ma lascia Chrome aperto per le attività rimanenti.",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
+  },
+  "ui_b1917bfc": {
+    "message": "Tipi di domanda",
+    "description": "Question types"
+  },
+  "ui_7a5591a8": {
+    "message": "Scelta singola",
+    "description": "Single choice"
+  },
+  "ui_75cdcfc3": {
+    "message": "Più risposte",
+    "description": "Multiple select"
+  },
+  "ui_9ba2dec2": {
+    "message": "Completa il testo",
+    "description": "Fill in the blank"
+  },
+  "ui_6a26aed9": {
+    "message": "Risposta breve",
+    "description": "Short answer"
+  },
+  "ui_b4d106b2": {
+    "message": "Scegli almeno un tipo di domanda.",
+    "description": "Choose at least one question type."
+  },
+  "ui_4d552aee": {
+    "message": "Genera più tardi per questo notebook",
+    "description": "Generate later for this notebook"
+  },
+  "ui_de8da304": {
+    "message": "Limite raggiunto. Gemini Notebook programma tutti i risultati selezionati. Potrebbero volerci ore.",
+    "description": "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours."
+  },
+  "ui_6a556718": {
+    "message": "Per generare più tardi, scegli un solo notebook senza mappe mentali o tabelle di dati.",
+    "description": "Generate later requires one notebook without mind maps or data tables."
+  },
+  "ui_429c1b40": {
+    "message": "Crea notebook e genera più tardi",
+    "description": "Create notebook and generate later"
   }
 }

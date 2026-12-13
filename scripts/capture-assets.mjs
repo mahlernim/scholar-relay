@@ -185,7 +185,6 @@ async function capturePopup(connection, extensionId, locale = 'en') {
   const output = join(extensionRoot, 'docs', 'screenshots', ...(locale === 'en' ? [] : [locale]));
   await mkdir(output, { recursive: true });
   const catalog = JSON.parse(await readFile(join(extensionRoot, '_locales', locale, 'messages.json'), 'utf8'));
-  const translated = (source, values = []) => catalog[messageKey(source)]?.message.replace(/\$(\d+)/g, (_, index) => values[index - 1]) || source;
   const localeScript = `chrome.i18n.getUILanguage=()=>${JSON.stringify(locale.replace('_', '-'))};
     chrome.i18n.getMessage=(key,values=[])=>(${JSON.stringify(catalog)})[key]?.message.replace(/\\$(\\d+)/g,(_,index)=>values[index-1]??'')||'';`;
   const setup = await openTarget(connection, `chrome-extension://${extensionId}/popup.html`);
@@ -194,7 +193,7 @@ async function capturePopup(connection, extensionId, locale = 'en') {
   const queueFixture = { version:1, paused:false, jobs:[
     { status:'running', runId:'example-a', step:'wait_artifacts', sourceTitle:'The Geometry of Character Counting in Language Models',
       pdfUrl:'https://arxiv.org/pdf/2601.04480', notebookUrl:'https://notebook.google.com/notebook/example',
-      tasks:[{type:'audio',taskId:'example-audio',status:'in_progress'},{type:'infographic',taskId:'example-figure',status:'in_progress'}] },
+      tasks:[{type:'audio',taskId:'example-audio',status:'completed'},{type:'infographic',taskId:'example-figure',status:'in_progress'}] },
     { status:'queued', runId:'example-b', step:'queued', sourceTitle:'Attention Is All You Need', pdfUrl:'https://arxiv.org/pdf/1706.03762',tasks:[] },
   ] };
   await setup.call('Page.addScriptToEvaluateOnNewDocument', {source: `
@@ -205,21 +204,24 @@ async function capturePopup(connection, extensionId, locale = 'en') {
   `});
   await sessionReload(setup);
   await hidePageScrollbars(setup);
-  await capture(setup, join(output, 'workflow.png'), 360, locale === 'ar' ? 600 : 550);
+  await capture(setup, join(output, 'workflow.png'), 360, 600);
+  const queueBottom = await evaluate(setup, `document.querySelector('[data-job="example-b"]').getBoundingClientRect().bottom`);
+  if (queueBottom > 600) throw new Error(`Queue screenshot clipped for ${locale} at ${queueBottom}px`);
   await setup.close();
 
   const settings = await openTarget(connection, `chrome-extension://${extensionId}/popup.html`);
-  await settings.call('Page.addScriptToEvaluateOnNewDocument', { source: localeScript });
+  await settings.call('Page.addScriptToEvaluateOnNewDocument', { source: localeScript + `
+    chrome.tabs.query=async()=>[{id:12345,url:'https://arxiv.org/pdf/2303.08774'}];
+    chrome.scripting.executeScript=async()=>[];` });
   await delay(400);
-  await evaluate(settings, `chrome.storage.local.set({jobQueue:{version:1,paused:false,jobs:[]},userSettings:{generateAudio:true,audioLength:'long',language:'en',generateInfographic:true,useSourceTitleForNotebook:true,notificationEnabled:true,chimeEnabled:true,autoOpenNotebook:false,collectionId:'research-papers'}})`);
+  await evaluate(settings, `chrome.storage.local.set({jobQueue:{version:1,paused:false,jobs:[]},userSettings:{generateAudio:true,audioLength:'long',language:'en',generateInfographic:true,useSourceTitleForNotebook:true}})`);
   await sessionReload(settings);
-  await evaluate(settings, `document.getElementById('btn-gear').click()`);
-  await delay(500);
-  await evaluate(settings, `(() => { const select=document.getElementById('s-collectionId'); select.replaceChildren(new Option(${JSON.stringify(translated('No collection'))},''),new Option('📚 Research Papers (2)','research-papers')); select.value='research-papers'; document.getElementById('collection-load-status').textContent=${JSON.stringify(translated('Collections available: $1.', ['3']))}; })()`);
-  await evaluate(settings, `document.querySelectorAll('.s-section.expanded').forEach(section => section.classList.remove('expanded'))`);
-  await evaluate(settings, `(() => { const pane=document.querySelector('.settings-inner'); pane.scrollTop+=document.querySelector('.settings-group-artifacts').getBoundingClientRect().top-pane.getBoundingClientRect().top; })()`);
+  await evaluate(settings, `document.getElementById('artifact-summary').click()`);
+  await delay(400);
   await hidePageScrollbars(settings);
-  await capture(settings, join(output, 'settings.png'), 360, 480);
+  await capture(settings, join(output, 'settings.png'), 360, 540);
+  const done = await evaluate(settings, `document.getElementById('btn-save-close').getBoundingClientRect().bottom`);
+  if (!done || done > 540) throw new Error(`Settings screenshot clipped for ${locale} at ${done}px`);
   await settings.close();
 }
 

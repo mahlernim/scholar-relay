@@ -283,5 +283,22 @@
   "Gemini Notebook opened an access page. Open Notebook in your browser and check access.": "Gemini Notebook 打开了访问提示页面。请在浏览器中打开 Notebook 并检查是否可以访问。",
   "Scheduled": "已安排",
   "Gemini Notebook will generate scheduled artifacts later. You can close Chrome.": "Gemini Notebook 将稍后生成已安排的资料。可以关闭 Chrome。",
-  "Local monitoring ended. Check this notebook for scheduled or running results.": "本地监控已结束。请在此笔记本中查看已安排或正在生成的结果。"
+  "Local monitoring ended. Check this notebook for scheduled or running results.": "本地监控已结束。请在此笔记本中查看已安排或正在生成的结果。",
+  "Change": "更改",
+  "Request rejected": "请求被拒绝",
+  "Checking the PDF upload. It will not be sent again.": "正在确认 PDF 上传状态，不会重复发送。",
+  "Gemini Notebook rejected this PDF. Check the file in the notebook.": "Gemini Notebook 拒绝了该 PDF。请在笔记本中检查文件。",
+  "Applies to all artifacts except mind maps.": "适用于除思维导图以外的所有生成内容。",
+  "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "如果无法生成数据表，请在笔记本聊天中请求 CSV 格式。",
+  "You can close this popup, but keep Chrome open for the remaining work.": "可关闭此弹窗，但请保持 Chrome 开启以完成剩余任务。",
+  "Question types": "问题类型",
+  "Single choice": "单选",
+  "Multiple select": "多选",
+  "Fill in the blank": "填空",
+  "Short answer": "简答",
+  "Choose at least one question type.": "请至少选择一种问题类型。",
+  "Generate later for this notebook": "仅为此笔记本稍后生成",
+  "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.": "已达上限。Gemini Notebook 将安排生成所有所选内容，可能需要数小时。",
+  "Generate later requires one notebook without mind maps or data tables.": "如需稍后生成，请选择一个笔记本，并取消选择思维导图和数据表。",
+  "Create notebook and generate later": "创建笔记本并稍后生成"
 }
