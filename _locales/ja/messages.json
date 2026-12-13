@@ -1144,5 +1144,33 @@
   "ui_a5c99ad3": {
     "message": "ローカルでの確認を終了しました。予約済みまたは生成中の結果は、このノートブックで確認してください。",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "変更",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "リクエストが拒否されました",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "PDF のアップロードを確認中です。ファイルは再送信されません。",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook が PDF を拒否しました。ノートブックでファイルを確認してください。",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "マインドマップ以外のすべての生成物に適用されます。",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "データ表が利用できない場合はノートブックのチャットで CSV をリクエストしてください。",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "残りの処理のため、ポップアップを閉じても Chrome は開いたままにしてください。",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
   }
 }

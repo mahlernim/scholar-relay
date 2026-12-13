@@ -1,9 +1,9 @@
 import { pdfWaitReason } from './source-import.js';
 import { canRecoverPageText, extractPageText } from './page-text.js';
 import { activeUsage, actionLimited, formatReset } from './usage.js';
-import { jobHandoff, jobPhase, isUnfinishedJob, jobElapsedText, jobReadyCount, hasJobActivity } from './job-queue.js';
+import { queueHandoff, jobHandoff, jobPhase, isUnfinishedJob, jobElapsedText, jobReadyCount, hasJobActivity } from './job-queue.js';
 import { DEFAULT_SETTINGS as DEFAULTS } from './settings.js';
-import { t, localizeStaticDocument, progressDetail, errorSummary, generationLimitSummary, pdfWaitSummary, artifactLabel, artifactStatusLabel, artifactMetadataText } from './i18n.js';
+import { t, localizeStaticDocument, progressDetail, errorSummary, generationLimitSummary, pdfWaitSummary, artifactLabel, taskStatusLabel, artifactMetadataText } from './i18n.js';
 import { inspectPaperPage } from './content.js';
 import { choosePdfTitle, choosePdfFileTitle } from './pdf-metadata.js';
 import { directDetectionMatchesTab } from './detection-policy.js';
@@ -25,7 +25,8 @@ localizeStaticDocument();
 const contentEl = document.getElementById('content');
 const queueEl = document.getElementById('job-queue');
 contentEl.addEventListener('click', event => {
-    if (event.target.closest('#artifact-summary')) document.getElementById('btn-gear').click();
+    const summary = event.target.closest('#artifact-summary');
+    if (summary) void openSettings(summary);
 });
 let selectedRunId = new URLSearchParams(location.search).get('runId') || null;
 let lastQueueHtml = '';
@@ -82,7 +83,23 @@ function wirePageText(root) {
     });
 }
 
+function updateQueueGuidance() {
+    const guidance = document.getElementById('queue-guidance');
+    const phase = queueHandoff(queueSnapshot.jobs);
+    const text = phase === 'local' ? t('You can close this popup, but keep Chrome open for the remaining work.')
+        : phase === 'scheduled' ? t('Gemini Notebook will generate scheduled artifacts later. You can close Chrome.')
+        : phase === 'accepted' ? t('You can close Chrome. Gemini Notebook keeps generating.') : '';
+    if (contentEl.dataset.renderMode === 'progress') {
+        if (guidance.nextElementSibling !== contentEl) contentEl.before(guidance);
+    } else if (guidance.previousElementSibling !== contentEl) contentEl.after(guidance);
+    guidance.classList.toggle('local', phase === 'local');
+    guidance.hidden = !text;
+    if (guidance.textContent !== text) guidance.textContent = text;
+}
+
 function handoffMessage(job) {
+    if (job.step === 'wait_source' && job.uploadUnconfirmed) return progressDetail(job);
+    if (job.failure?.code === 'PDF_UPLOAD_REJECTED') return errorSummary(job.failure);
     if (job.status === 'running' && job.step === 'wait_pdf_access') return pdfWaitSummary(job);
     if (job.status === 'handed_off') return t('Local monitoring ended. Check this notebook for scheduled or running results.');
     const limit = generationLimitSummary(job.tasks, job.usageResetAt);
@@ -92,15 +109,22 @@ function handoffMessage(job) {
     if (job.status === 'queued' && queueSnapshot.serviceBlock) return t('Waiting for connection. Your paper is saved.');
     if (job.status === 'completed' && !job.tasks?.length) return t('Source imported. No artifacts requested.');
     return {
-        saved: t('Queued. You can close this popup, but keep Chrome open.'),
-        accepted: t('You can close Chrome. Gemini Notebook keeps generating.'),
-        scheduled: t('Gemini Notebook will generate scheduled artifacts later. You can close Chrome.'),
-        preparing: t('You can close this popup, but keep Chrome open until generation starts.'),
+        saved: '',
+        accepted: '',
+        scheduled: '',
+        preparing: '',
         attention: t('This paper needs attention. Other queued papers can continue.'),
         check: t('Some requests may still be running in Gemini Notebook. Check this notebook for the result.'),
         failed: t('Some requests failed. Check this notebook for details.'),
         ready: t('Artifacts are ready. You can move on to another paper.'),
     }[jobHandoff(job)];
+}
+
+function taskSummary(job) {
+    if (!['wait_artifacts', 'done'].includes(job.failedStep || job.step)) return '';
+    const tasks = job.tasks || [];
+    const names = tasks.map(task => artifactLabel(task.type).replace(/^[^\p{L}\p{N}]+/u, '') + ' ' + taskStatusLabel(task));
+    return names.length > 2 ? names.slice(0, 2).join(' · ') + ' +' + (names.length - 2) : names.join(' · ');
 }
 
 function queuePhase(job) {
@@ -110,6 +134,27 @@ function queuePhase(job) {
         attention: t('Action needed'), check: t('Needs checking'),
         generating: t('Generating'), scheduled: t('Scheduled'), preparing: t('Preparing'),
     }[jobPhase(job)];
+}
+
+// Match stable row identity and action, never an index that may now delete a different job.
+function rememberFocus(root) {
+    const el = document.activeElement;
+    if (!root.contains(el)) return () => {};
+    const card = el.closest('[data-job]');
+    const key = card?.dataset.job;
+    const index = [...root.querySelectorAll('[data-job]')].indexOf(card);
+    const sameAction = candidate => candidate.tagName === el.tagName && candidate.id === el.id &&
+        candidate.className === el.className && JSON.stringify(candidate.dataset) === JSON.stringify(el.dataset) &&
+        (el.tagName !== 'SUMMARY' || el.textContent === candidate.textContent || el.parentElement?.id === 'finished-jobs');
+    return () => {
+        const cards = [...root.querySelectorAll('[data-job]')];
+        const scope = key ? cards.find(item => item.dataset.job === key) : root;
+        let target = [...(scope?.querySelectorAll('button, a, summary') || [])].find(sameAction);
+        if (!target && key) target = (scope || cards[index])?.querySelector('.job-title');
+        if (target?.closest('details:not([open])')) target = target.closest('details').querySelector('summary');
+        const fallback = root === queueEl ? root.querySelector('#btn-pause-queue') : root.querySelector('#btn-reset');
+        (target || fallback)?.focus({ preventScroll: true });
+    };
 }
 
 function queueStatusHtml(job) {
@@ -198,12 +243,14 @@ async function refreshQueue() {
     const queue = await chrome.runtime.sendMessage({ type: 'GET_QUEUE' });
     if (!Array.isArray(queue?.jobs)) throw new Error(queue?.error || 'Could not read the saved queue.');
     queueSnapshot = queue;
+    updateQueueGuidance();
     const active = queue.jobs.filter(isUnfinishedJob);
     const finished = queue.jobs.filter(job => !isUnfinishedJob(job)).reverse();
     const card = job => {
         return '<article class="job-card" data-job="' + escapeHtml(job.runId) + '">' +
             '<button class="job-title" dir="auto" data-show="' + escapeHtml(job.runId) + '">' + escapeHtml(job.sourceTitle || job.notebookTitle || job.pdfUrl || t('Source')) + '</button>' +
             queueStatusHtml(job) +
+            (taskSummary(job) ? '<p class="task-summary">' + escapeHtml(taskSummary(job)) + '</p>' : '') +
             '<p class="job-hint">' + escapeHtml(handoffMessage(job)) + '</p>' +
             '<div class="job-actions">' + (job.notebookUrl ? '<a href="' + escapeHtml(job.notebookUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t('Open notebook')) + '</a>' : '') +
             (job.status === 'running' && job.step === 'wait_pdf_access' ?
@@ -214,17 +261,19 @@ async function refreshQueue() {
     };
     const html = '<div class="queue-heading"><strong>' + escapeHtml(t('Paper queue')) + ' · ' + active.length + '</strong>' +
         '<button id="btn-pause-queue">' + escapeHtml(queue.paused ? t('Resume queue') : t('Pause queue')) + '</button></div>' +
-        '<p class="s-help">' + escapeHtml(queue.paused ? t('Queue paused. Jobs already started continue.') : t('Papers are prepared one at a time. Up to three notebooks generate at once.')) + '</p>' +
+        (queue.paused ? '<p class="s-help">' + escapeHtml(t('Queue paused. Jobs already started continue.')) + '</p>' : '') +
         connectionHoldHtml(queue.serviceBlock) +
         '<div class="job-list">' + active.map(card).join('') + '</div>' +
         (finished.length ? '<details id="finished-jobs"><summary>' + escapeHtml(t('Recent jobs')) + ' · ' + finished.length + '</summary><div class="job-list">' + finished.map(card).join('') + '</div><button class="btn-secondary" id="btn-clear-jobs">' + escapeHtml(t('Clear finished jobs')) + '</button></details>' : '');
     if (html !== lastQueueHtml) {
+        const restore = rememberFocus(queueEl);
         const wasOpen = queueEl.querySelector('#finished-jobs')?.open;
         const scrollPositions = [...queueEl.querySelectorAll('.job-list')].map(el => el.scrollTop);
         queueEl.innerHTML = html;
         lastQueueHtml = html;
         if (wasOpen && queueEl.querySelector('#finished-jobs')) queueEl.querySelector('#finished-jobs').open = true;
         queueEl.querySelectorAll('.job-list').forEach((el,i) => { el.scrollTop = scrollPositions[i] || 0; });
+        restore();
         queueEl.querySelector('#btn-retry-connection')?.addEventListener('click', async event => {
             event.currentTarget.disabled = true;
             try {
@@ -484,7 +533,8 @@ const ARTIFACT_SETTING_TYPES = {
 
 // Shows which artifacts a new job will request, next to the start button.
 function artifactSummaryHtml() {
-    return '<button type="button" class="artifact-summary" id="artifact-summary" title="' + escapeHtml(t('Settings')) + '"></button>';
+    return '<button type="button" class="artifact-summary" id="artifact-summary" aria-controls="settings-panel"><span></span><b>' +
+        escapeHtml(t('Change')) + '</b></button>';
 }
 
 async function updateArtifactSummary(saved) {
@@ -497,7 +547,11 @@ async function updateArtifactSummary(saved) {
         return type === 'audio' ? `${label} (${t(length)})` : label;
     });
     const language = [...document.getElementById('s-language').options].find(option => option.value === settings.language)?.textContent || settings.language;
-    button.textContent = [names.join(', '), language].filter(Boolean).join(' · ');
+    const showLanguage = Object.entries(ARTIFACT_SETTING_TYPES).some(([key, type]) => settings[key] && type !== 'mind_map');
+    const compact = names.slice(0, 2).join(' · ') + (names.length > 2 ? ' +' + (names.length - 2) : '');
+    button.querySelector('span').textContent = [compact, showLanguage && language].filter(Boolean).join(' · ');
+    button.title = [names.join(', '), showLanguage && language].filter(Boolean).join(' · ');
+    button.setAttribute('aria-label', t('Change') + ' · ' + button.title);
 }
 
 // Returns true if at least one artifact toggle is checked
@@ -567,20 +621,47 @@ function initSectionHeaders() {
 let settingsOpen = false;
 let listenersWired = false;
 
-document.getElementById('btn-gear').addEventListener('click', async () => {
-    settingsOpen = !settingsOpen;
-    document.getElementById('settings-panel').classList.toggle('open', settingsOpen);
-    document.getElementById('btn-gear').classList.toggle('active', settingsOpen);
+const gear = document.getElementById('btn-gear');
+const panel = document.getElementById('settings-panel');
+let settingsTrigger = gear;
 
-    if (settingsOpen) {
-        if (!listenersWired) {
-            initSectionHeaders();
-            wireSettingsListeners();
-            listenersWired = true;
-        }
-        await loadSettings();
+function closeSettings() {
+    settingsOpen = false;
+    panel.classList.remove('open', 'artifact-view');
+    gear.classList.remove('active');
+    gear.setAttribute('aria-expanded', 'false');
+    (settingsTrigger.isConnected ? settingsTrigger : gear).focus();
+}
+
+async function openSettings(trigger) {
+    if (settingsOpen) return;
+    settingsOpen = true;
+    settingsTrigger = trigger;
+    const artifacts = trigger !== gear;
+    panel.classList.toggle('artifact-view', artifacts);
+    panel.classList.add('open');
+    gear.classList.add('active');
+    gear.setAttribute('aria-expanded', 'true');
+    if (!listenersWired) {
+        initSectionHeaders();
+        wireSettingsListeners();
+        listenersWired = true;
+    }
+    panel.querySelector('.settings-inner').scrollTop = 0;
+    await loadSettings();
+    if (!settingsOpen || settingsTrigger !== trigger) return;
+    if (artifacts) {
+        // The shortcut starts with the complete list. The gear retains the full layout.
+        panel.querySelectorAll('.s-section.expanded .s-section-header').forEach(header => header.click());
+        document.getElementById('s-language').focus({ preventScroll: true });
+    } else {
         await refreshCollections();
     }
+}
+
+gear.addEventListener('click', () => {
+    if (settingsOpen) closeSettings();
+    else void openSettings(gear);
 });
 
 function wireSettingsListeners() {
@@ -627,9 +708,7 @@ function wireSettingsListeners() {
     // Save & Close button
     document.getElementById('btn-save-close')?.addEventListener('click', async () => {
         await saveSettings();
-        settingsOpen = false;
-        document.getElementById('settings-panel').classList.remove('open');
-        document.getElementById('btn-gear').classList.remove('active');
+        closeSettings();
     });
 }
 
@@ -715,7 +794,7 @@ async function renderPaperSelection(data) {
         '<div class="paper-mode"><span>' + e(t('Create notebooks')) + '</span><div role="radiogroup" aria-label="' + e(t('Create notebooks')) + '">' +
         ['separate', 'one'].map(mode => '<label><input type="radio" name="paper-mode" value="' + mode + '"><span>' + e(t(mode === 'one' ? 'One notebook' : 'One per paper')) + '</span></label>').join('') + '</div></div>' +
         '<div id="paper-combined"><label for="paper-title">' + e(t('Notebook title')) + '</label><input id="paper-title" dir="auto" maxlength="300"><label><input type="checkbox" id="paper-context">' + e(t('Include this webpage as context')) + '</label></div>' +
-        '<button class="btn-generate" id="paper-add"></button>' + artifactSummaryHtml() + '<p id="paper-feedback" role="status"></p>' +
+        artifactSummaryHtml() + '<button class="btn-generate" id="paper-add"></button><p id="paper-feedback" role="status"></p>' +
         '<div class="paper-tools paper-actions"><button id="paper-webpage">' + e(t('Use this webpage')) + '</button><button id="paper-auto">' + e(t('Detect automatically on this site')) + '</button><button id="paper-titles">' + e(t('Get titles from arXiv')) + '</button></div>';
     contentEl.dataset.renderMode = 'papers';
     updateArtifactSummary();
@@ -815,8 +894,8 @@ function renderDetection(data) {
       <div class="pdf-url">${escapeHtml(truncated)}</div>
       <div class="pdf-source">${escapeHtml(t(sourceLabel))}</div>
     </div>
-    <button class="btn-generate" id="btn-upload-start">${escapeHtml(t('Create notebook'))}</button>
     ${artifactSummaryHtml()}
+    <button class="btn-generate" id="btn-upload-start">${escapeHtml(t('Create notebook'))}</button>
     <button class="btn-secondary" id="btn-upload-other">${escapeHtml(t("Choose a different PDF"))}</button>`;
         document.getElementById('btn-upload-start').addEventListener('click', () => startPipelineFromCurrentTabPdf(data.pageUrl || data.pdfUrl));
         document.getElementById('btn-upload-other').addEventListener('click', () => promptForPdfUpload(data.pageUrl || data.pdfUrl));
@@ -831,8 +910,8 @@ function renderDetection(data) {
       <div class="pdf-url">${escapeHtml(truncated)}</div>
       <div class="pdf-source">${escapeHtml(t(sourceLabel))}</div>
     </div>
-    <button class="btn-generate" id="btn-start">${escapeHtml(t('Create notebook'))}</button>
     ${artifactSummaryHtml()}
+    <button class="btn-generate" id="btn-start">${escapeHtml(t('Create notebook'))}</button>
     ${/^https?:\/\//i.test(data.pageUrl || '') ? `<div class="paper-tools paper-actions">${data.pageUrl !== data.pdfUrl ? `<button id="single-paper-webpage">${escapeHtml(t('Use this webpage'))}</button>` : ''}<button id="single-paper-auto">${escapeHtml(t('Detect automatically on this site'))}</button></div><div id="single-paper-feedback" role="status"></div>` : ''}`;
     updateArtifactSummary();
     document.getElementById('btn-start').addEventListener('click', () =>
@@ -861,8 +940,8 @@ function renderNoPdf() {
       ${escapeHtml(t("No PDF detected on this page."))}
       <span style="font-size:11px; color:var(--text-dim)">${escapeHtml(t("You can still try importing this page URL directly."))}</span>
     </div>
-    <button class="btn-generate" id="btn-start-url">${escapeHtml(t('Create notebook from page'))}</button>
     ${artifactSummaryHtml()}
+    <button class="btn-generate" id="btn-start-url">${escapeHtml(t('Create notebook from page'))}</button>
     <button class="btn-secondary" id="btn-upload-manual">${escapeHtml(t("Upload local PDF"))}</button>`;
     document.getElementById('btn-start-url').addEventListener('click', startPipelineFromCurrentPageUrl);
     document.getElementById('btn-upload-manual').addEventListener('click', () => promptForPdfUpload(null));
@@ -886,6 +965,7 @@ function renderProgress(state) {
     if (!state) return;
     const renderSignature = JSON.stringify([state, pageTextChoices.has(state.runId)]);
     if (contentEl.dataset.renderMode === 'progress' && renderSignature === lastProgressSignature) return;
+    const restore = rememberFocus(contentEl);
     const openDetails = new Set([...contentEl.querySelectorAll('details[open]')].map(el => el.querySelector('summary')?.textContent));
     const currentStepIndex = STEPS.findIndex(s => s.keys.includes(state.status === 'error' ? state.failedStep || state.step : state.step));
 
@@ -927,6 +1007,16 @@ function renderProgress(state) {
             : '';
 
     let bottomHtml = state.connectionError ? errorHtml(state.connectionError.message) : '';
+    const outcomes = state.tasks || [];
+    const partial = outcomes.some(task => task.status !== 'completed');
+    if (partial && ['completed', 'error', 'handed_off'].includes(state.status)) {
+        bottomHtml += '<ul class="result-list">' + outcomes.map(task =>
+            '<li class="' + (task.status === 'completed' ? 'ready' : '') + '"><span>' +
+            escapeHtml(artifactLabel(task.type)) + '</span><b>' + escapeHtml(taskStatusLabel(task)) + '</b></li>').join('') + '</ul>';
+        if (outcomes.some(task => task.type === 'data_table' && task.code === 'RPC_REJECTED' && task.rpcCode === 3)) {
+            bottomHtml += '<p class="s-help">' + escapeHtml(t('Data tables may be unavailable. Ask for CSV in notebook chat instead.')) + '</p>';
+        }
+    }
     if (state.notebookUrl) {
         bottomHtml += `<a class="notebook-link" href="${escapeHtml(state.notebookUrl)}" target="_blank" rel="noopener noreferrer">📓 ${escapeHtml(t("Open in Gemini Notebook"))}</a>`;
     }
@@ -941,8 +1031,8 @@ function renderProgress(state) {
             ? t('$1/$2 artifacts ready ($3 failed).', [completedCount, totalCount, failedCount])
             : t('Artifacts ready: $1!', [completedCount]);
         bottomHtml += `
-      <div class="completed-box">
-        <div class="icon">🎉</div>
+      <div class="completed-box${partial ? ' partial' : ''}">
+        ${partial ? '' : '<div class="icon" aria-hidden="true">🎉</div>'}
         <div class="msg">${escapeHtml(summaryMsg)}</div>
       </div>`;
     }
@@ -957,10 +1047,14 @@ function renderProgress(state) {
     }
     if ((state.tasks || []).length && (['completed', 'handed_off'].includes(state.status) || state.tasks.some(task => task.error))) {
         bottomHtml += `<details class="workflow-details"><summary>${escapeHtml(t('Artifact details'))}</summary>${state.tasks.map(task =>
-            `<div class="step-detail">${escapeHtml(artifactLabel(task.type))} · ${escapeHtml(artifactStatusLabel(task.status))}${artifactMetadataText(task) ? ` · <bdi>${escapeHtml(artifactMetadataText(task))}</bdi>` : ''}${task.error ? `<div>${escapeHtml(task.error)}</div>` : ''}</div>`
+            `<div class="step-detail">${escapeHtml(artifactLabel(task.type))} · ${escapeHtml(taskStatusLabel(task))}${artifactMetadataText(task) ? ` · <bdi>${escapeHtml(artifactMetadataText(task))}</bdi>` : ''}${task.error ? `<div>${escapeHtml(task.error)}</div>` : ''}</div>`
         ).join('')}</details>`;
     }
-    if (state.status === 'handed_off' || !generationLimitSummary(state.tasks)) bottomHtml += `<p class="handoff-note" role="status">${escapeHtml(handoffMessage(state))}</p>`;
+    const hint = handoffMessage(state);
+    if (hint && state.status !== 'completed' && (state.status === 'handed_off' || !generationLimitSummary(state.tasks)) &&
+        !state.uploadUnconfirmed && state.failure?.code !== 'PDF_UPLOAD_REJECTED') {
+        bottomHtml += `<p class="handoff-note" role="status">${escapeHtml(hint)}</p>`;
+    }
     if (state.status === 'running' && state.step === 'wait_pdf_access') {
         bottomHtml += `${pdfWaitReason(state) === 'permission' ? `<button class="btn-generate" id="btn-resume-pdf">${escapeHtml(t("Allow download and continue"))}</button>` : ''}
           <button class="btn-secondary" id="btn-fallback-file">${escapeHtml(t("Upload PDF and continue"))}</button>
@@ -994,14 +1088,18 @@ function renderProgress(state) {
     wirePageText(contentEl);
     contentEl.dataset.renderMode = 'progress';
     lastProgressSignature = renderSignature;
+    updateQueueGuidance();
 
     contentEl.querySelectorAll('details').forEach(el => {
         el.open = openDetails.has(el.querySelector('summary')?.textContent);
     });
 
+    restore();
     document.getElementById('btn-reset')?.addEventListener('click', async () => {
         selectedRunId = null;
         await detectAndRender();
+        updateQueueGuidance();
+        document.getElementById('artifact-summary')?.focus();
     });
     document.getElementById('btn-abort')?.addEventListener('click', () => abortPipeline(state.runId));
     document.getElementById('btn-resume-pdf')?.addEventListener('click', () => allowFallbackDownload(state));

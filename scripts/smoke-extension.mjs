@@ -211,6 +211,8 @@ const server = createServer(async (request, response) => {
     const hash = createHash('sha256');
     for await (const chunk of request) { imports.uploadedBytes += chunk.length; hash.update(chunk); }
     imports.uploadedHash = hash.digest('hex');
+    // Verify that the extension can read a cross-origin finalize acknowledgement.
+    response.setHeader('x-goog-upload-status', 'final');
     response.end('ok');
     return;
   }
@@ -311,8 +313,19 @@ try {
   let view = await evaluate(popup, `({text:document.getElementById('content').innerText,hasStart:!!document.getElementById('btn-start')})`);
   assert(view.hasStart && view.text.includes('/paper.pdf'), 'Linked PDF was not detected in the article tab');
   assert(await evaluate(popup, `!!document.getElementById('single-paper-auto')`), 'Single-paper page must offer automatic site detection');
-  const summary = await evaluate(popup, `(() => { const button=document.getElementById('artifact-summary'); const text=button?.textContent; button?.click(); const open=document.getElementById('settings-panel').classList.contains('open'); document.getElementById('btn-gear').click(); return {text,open}; })()`);
-  assert(summary.text === 'Audio Overview (Long), Infographic · English' && summary.open, `Artifact summary is missing or does not open settings: ${JSON.stringify(summary)}`);
+  const summary = await evaluate(popup, `(async () => {
+    const button=document.getElementById('artifact-summary');
+    const text=button.querySelector('span').textContent;
+    const before=button.getBoundingClientRect().bottom<=document.getElementById('btn-start').getBoundingClientRect().top;
+    button.focus(); button.click();
+    const waitFor=async id=>{ for(let i=0;i<60&&document.activeElement?.id!==id;i++)await new Promise(r=>setTimeout(r,20)); return document.activeElement?.id; };
+    const focus=await waitFor('s-language');
+    const direct=!!document.querySelector('#settings-panel.open.artifact-view')&&document.querySelector('#s-collectionId').offsetHeight===0;
+    document.getElementById('btn-save-close').click();
+    return {text,before,focus,direct,returned:await waitFor('artifact-summary')};
+  })()`);
+  assert(summary.text === 'Audio Overview (Long) · Infographic · English' && summary.before && summary.direct &&
+    summary.focus === 's-language' && summary.returned === 'artifact-summary', `Artifact summary or keyboard navigation failed: ${JSON.stringify(summary)}`);
   let cachedDetection = await evaluate(popup, `chrome.storage.local.get('detectedPdf').then(result=>result.detectedPdf)`);
   assert(cachedDetection?.tabId === tabA.id, 'Content detection was not bound to its sender tab');
   assert(cachedDetection?.tabUrl === `${origin}/article`, 'Content detection stored the wrong sender URL');
@@ -366,7 +379,7 @@ try {
     view = await evaluate(popup, `({text:document.getElementById('content').innerText,resume:!!document.getElementById('btn-resume-pdf'),file:!!document.getElementById('btn-fallback-file'),stop:!!document.querySelector('#content [data-cancel]'),width:document.documentElement.scrollWidth})`);
     assert(view.stop && view.width<=360, 'Running popup lacks stop control or clips horizontally');
     assert(!view.text.includes('failed-source'), 'Internal source ID leaked into primary wording');
-    assert(step==='wait_pdf_access' ? view.resume && view.file && view.text.includes('Download permission is needed') : view.text.includes('keep Chrome open'), `Permission wait incorrectly presents background progress: ${JSON.stringify(view)}`);
+    assert(step==='wait_pdf_access' ? view.resume && view.file && view.text.includes('Download permission is needed') : await evaluate(popup, `document.getElementById('queue-guidance').innerText.includes('keep Chrome open')`), `Permission wait incorrectly presents background progress: ${JSON.stringify(view)}`);
   }
 
 
@@ -426,10 +439,13 @@ try {
   await waitForJob(first.runId,'wait_artifacts');
   await waitForJob(second.runId,'wait_source');
   await reload(popup);
-  const queueView=await evaluate(popup, `({text:document.getElementById('job-queue').innerText,current:!!document.getElementById('btn-start'),width:document.documentElement.scrollWidth})`);
-  assert(queueView.current && queueView.width<=360 && queueView.text.includes('Gemini Notebook keeps generating') && queueView.text.includes('Preparing'),'Popup does not explain the handoff while allowing another paper');
+  const queueView=await evaluate(popup, `({text:document.body.innerText,current:!!document.getElementById('btn-start'),width:document.documentElement.scrollWidth})`);
+  assert(queueView.current && queueView.width<=360 && queueView.text.includes('keep Chrome open') && !queueView.text.includes('close Chrome') && queueView.text.includes('Preparing'),'Popup does not explain the handoff while allowing another paper');
   await evaluate(popup, `chrome.runtime.sendMessage({type:'SMOKE_TICK'})`);
   await waitForJob(second.runId,'wait_artifacts');
+  const acceptedView = await evaluate(popup, `__smoke.refreshQueue().then(()=>document.body.innerText)`);
+  assert(acceptedView.includes('Gemini Notebook keeps generating') && !acceptedView.includes('keep Chrome open'),
+    'Chrome handoff must change when both requests are confirmed');
   generationComplete=true;
   await evaluate(popup, `chrome.runtime.sendMessage({type:'SMOKE_TICK'})`);
   const pair=(await queueState()).jobs;
@@ -561,6 +577,7 @@ try {
     await delay(50);
   }
   assert(storedState.step === 'wait_source', `Large upload failed: ${storedState.error || storedState.step}`);
+  assert(!storedState.uploadUnconfirmed && !storedState.uploadStage, 'Chromium could not read the finalize acknowledgement');
   assert(imports.uploadedBytes === size && imports.uploadedHash === expectedHash, 'Large uploaded bytes differ from the selected PDF');
   await evaluate(popup, `chrome.runtime.sendMessage({type:'ABORT_PIPELINE',intent:'keep',runId:${JSON.stringify(storedState.runId)}})`);
   const rejected = await evaluate(popup, `(async()=>{

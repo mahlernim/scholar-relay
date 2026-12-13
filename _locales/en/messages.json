@@ -1144,5 +1144,33 @@
   "ui_a5c99ad3": {
     "message": "Local monitoring ended. Check this notebook for scheduled or running results.",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "Change",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "Request rejected",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "Checking the PDF upload. It will not be sent again.",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook rejected this PDF. Check the file in the notebook.",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "Applies to all artifacts except mind maps.",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "Data tables may be unavailable. Ask for CSV in notebook chat instead.",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "You can close this popup, but keep Chrome open for the remaining work.",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
   }
 }

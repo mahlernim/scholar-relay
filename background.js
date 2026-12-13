@@ -885,7 +885,8 @@ async function failPipeline(runId, errorInput, notebookId = null) {
     if (state.pageTextFallback && ['add_source', 'wait_source'].includes(state.step) && await usePageTextFallback(state, errorInput)) return;
     const diagnostic = failureDiagnostic(errorInput, state.step);
     const finalError = diagnostic.message;
-    if (state.sources && ['wait_source', 'download_pdf'].includes(state.step)) {
+    if (state.sources && (['wait_source', 'download_pdf'].includes(state.step) ||
+        (state.step === 'upload_pdf' && diagnostic.code === 'PDF_UPLOAD_REJECTED'))) {
         await transitionRun(runId, { step: 'wait_source_choice', error: finalError, stepDetail: finalError,
             sources: state.sources.map((item, index) => index === state.sourceIndex ? { ...item, status: 'failed', error: finalError } : item) });
         kickQueue();
@@ -1024,6 +1025,7 @@ async function tickSourcePollOperation(state) {
     console.log('[Tick] Source ready, triggering artifact generation');
     const claimed = await transitionRun(runId, {
         step: 'generate_artifacts',
+        uploadUnconfirmed: false, uploadStage: null,
         stepDetail: 'Source ready! Starting generation...',
     }, { expectedSteps: ['wait_source'] });
     if (!claimed) return;
@@ -1106,7 +1108,8 @@ async function tickSourcePollOperation(state) {
                     ...(type === 'mind_map' && e?.notebookId === state.notebookId && typeof e?.noteId === 'string'
                         ? { noteId: e.noteId } : {}),
                     status: e?.code === 'TRANSIENT_MUTATION_UNCERTAIN' ? 'uncertain' : 'failed',
-                    error: e.message, code: e?.code || null, failedAt: new Date().toISOString(),
+                    error: e.message, code: e?.code || null, rpcCode: Number.isInteger(e?.rpcCode) ? e.rpcCode : null,
+                    failedAt: new Date().toISOString(),
                     retryAfterSeconds: e?.retryAfterSeconds ?? null, nextEligibleAt: e?.delayUnknown ? null : e?.nextEligibleAt ?? null });
                 if (e?.code === 'RATE_LIMITED') void refreshFailureUsage(runId, type);
             }
@@ -1171,7 +1174,7 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveQuizQuantity(settings.quizQuantity),
                     resolveQuizDifficulty(settings.quizDifficulty),
-                    settings.quizPrompt || null
+                    settings.quizPrompt || null, settings.language
                 ),
             },
             {
@@ -1181,7 +1184,7 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveQuizQuantity(settings.flashcardsQuantity),
                     resolveQuizDifficulty(settings.flashcardsDifficulty),
-                    settings.flashcardsPrompt || null
+                    settings.flashcardsPrompt || null, settings.language
                 ),
             },
             {
@@ -1479,6 +1482,13 @@ async function reconcilePipelineRuntime() {
         for (const job of queue.jobs) {
             job.settings ||= { ...settings };
             if (job.cleanupStatus === 'deleting') job.cleanupStatus = 'unknown';
+            // Registration has a durable ID even if the worker exited during transfer.
+            // Resume with reads only. Never send an interrupted upload again.
+            if (job.status === 'running' && ['add_source', 'upload_pdf'].includes(job.step) &&
+                job.sourceId && ['start', 'finalize'].includes(job.uploadStage)) {
+                Object.assign(job, { step: 'wait_source', importMethod: 'file', uploadUnconfirmed: true,
+                    stepStartedAt: new Date().toISOString(), stepDetail: 'Checking the registered PDF...' });
+            }
             const action = runtimeRecoveryAction(job, false);
             if (action === 'wait_pdf_access') {
                 if (job.step !== 'wait_pdf_access') {
@@ -1508,12 +1518,29 @@ async function reconcilePipelineRuntime() {
     }
 }
 
+async function uploadRegisteredPdf(runId, notebookId, file, step) {
+    try {
+        return await addFileSource(notebookId, file.filename, file.fileData, file.mimeType || 'application/pdf',
+            async (sourceId, uploadStage) => {
+                const recorded = await transitionRun(runId, {
+                    sourceId, uploadStage, importMethod: 'file',
+                    ...(step === 'upload_pdf' ? { replacementSourceId: sourceId } : {}),
+                }, { expectedSteps: [step], condition: job => job.notebookId === notebookId });
+                if (!recorded) throw Object.assign(new Error('PDF job changed'), { code: 'PIPELINE_STALE_RUN' });
+            });
+    } catch (error) {
+        if (error?.code !== 'TRANSIENT_MUTATION_UNCERTAIN' || !error.sourceId) throw error;
+        await requireActiveRun(runId, [step]);
+        return { id: error.sourceId, uploadUnconfirmed: true, uploadStage: error.uploadStage };
+    }
+}
+
 const fallbackPdf = (runId, options) => withJobOperation(runId, () => fallbackPdfOperation(runId, options));
 const fallbackPdfOperation = createPdfFallback({
     getState,
     transition: transitionRun,
     download: downloadPdfWithPageFallback,
-    upload: (notebookId, file) => addFileSource(notebookId, file.filename, file.fileData, file.mimeType),
+    upload: (notebookId, file, runId) => uploadRegisteredPdf(runId, notebookId, file, 'upload_pdf'),
     poll: async waiting => { await chrome.alarms.create(ALARM_NAME, { periodInMinutes: PIPELINE_POLL_PERIOD_MINUTES }); checkSourceSoon(waiting); },
     fail: failPipeline,
     notify: state => notifyJobAttention(state, state.stepDetail),
@@ -1638,12 +1665,7 @@ async function runPipelineOperation(runId, pdfUrl, pageUrl, uploadFile = null, s
             assertPdfUploadSize(typeof uploadFile.fileData === 'string' ? decodedBase64ByteLength(uploadFile.fileData) : uploadFile.fileData.byteLength);
             await requireActiveRun(runId, ['add_source']);
             sourceMutationStarted = true;
-            source = await addFileSource(
-                notebook.id,
-                uploadFile.filename,
-                uploadFile.fileData,
-                uploadFile.mimeType || 'application/pdf'
-            );
+            source = await uploadRegisteredPdf(runId, notebook.id, uploadFile, 'add_source');
         } else {
             if (typeof pdfUrl === 'string' && pdfUrl.startsWith('file://')) {
                 throw new Error('Local PDF detected. Use local upload mode instead of URL mode.');
@@ -1674,6 +1696,8 @@ async function runPipelineOperation(runId, pdfUrl, pageUrl, uploadFile = null, s
         // All state needed for polling is now in chrome.storage.local.
         const polling = await transitionRun(runId, {
             sourceId: source.id,
+            uploadUnconfirmed: !!source.uploadUnconfirmed,
+            uploadStage: source.uploadStage || null,
             step: 'wait_source',
             stepDetail: `Waiting for ${ingestionLabel} (checking every ~30s)...`,
             stepStartedAt: new Date().toISOString(),
@@ -1751,7 +1775,8 @@ async function advanceCombinedSource(runId) {
         originalPdfUrl: source.pdfUrl, sourceType: source.sourceType, pdfEvidence: source.pdfEvidence,
         importMethod: 'url', fallbackAttempted: false, fallbackUploadStarted: false, failedUrlSourceId: null,
         pageTextClaimed: false, pageTextFailure: null, retryDeadline: null,
-        sourceId: null, step: 'add_source', stepDetail: 'Adding selected source...',
+        sourceId: null, uploadStage: null, uploadUnconfirmed: false, replacementSourceId: null,
+        step: 'add_source', stepDetail: 'Adding selected source...',
         sources: state.sources.map((item, index) => index === nextIndex ? { ...item, status: 'importing' } : item) });
     if (!claimed) return true;
     try {

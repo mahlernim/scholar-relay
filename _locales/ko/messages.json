@@ -1144,5 +1144,33 @@
   "ui_a5c99ad3": {
     "message": "로컬 모니터링이 종료되었습니다. 예약되었거나 생성 중인 결과물은 이 노트북에서 확인하세요.",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "변경",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "요청 거절",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "PDF 전송을 확인 중입니다. 파일을 다시 보내지 않습니다.",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook이 PDF 전송을 거절했습니다. 노트북에서 파일을 확인하세요.",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "마인드맵을 제외한 모든 결과물에 적용됩니다.",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "데이터 표를 만들 수 없다면 노트북 채팅에서 CSV 형식으로 요청하세요.",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "남은 작업이 있습니다. 팝업은 닫아도 되지만 Chrome은 열어 두세요.",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
   }
 }

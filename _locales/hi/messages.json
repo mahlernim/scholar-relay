@@ -1144,5 +1144,33 @@
   "ui_a5c99ad3": {
     "message": "स्थानीय निगरानी समाप्त हो गई है। निर्धारित या बन रहे परिणामों के लिए यह नोटबुक देखें।",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "बदलें",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "अनुरोध अस्वीकार हुआ",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "PDF अपलोड की जाँच हो रही है। फ़ाइल दोबारा नहीं भेजी जाएगी।",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook ने PDF अस्वीकार कर दी। नोटबुक में फ़ाइल जाँचें।",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "माइंड मैप के अलावा सभी नतीजों पर लागू होता है।",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "अगर डेटा टेबल उपलब्ध नहीं है, तो नोटबुक चैट में CSV माँगें।",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "यह पॉप-अप बंद कर सकते हैं, लेकिन बाकी काम के लिए Chrome खुला रखें।",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
   }
 }

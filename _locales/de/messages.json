@@ -1144,5 +1144,33 @@
   "ui_a5c99ad3": {
     "message": "Die lokale Überwachung ist beendet. Prüfe geplante oder laufende Ergebnisse in diesem Notebook.",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "Ändern",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "Anfrage abgelehnt",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "PDF-Upload wird geprüft. Die Datei wird nicht erneut gesendet.",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook hat das PDF abgelehnt. Prüfe die Datei im Notizbuch.",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "Gilt für alle Ergebnisse außer Mindmaps.",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "Falls Datentabellen nicht verfügbar sind, bitte im Notebook-Chat um eine CSV-Datei.",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "Du kannst das Pop-up schließen. Lass Chrome für die übrigen Aufgaben geöffnet.",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
   }
 }

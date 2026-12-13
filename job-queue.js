@@ -34,6 +34,18 @@ export function jobHandoff(job) {
     return 'preparing';
 }
 
+// Chrome can close only after every unfinished paper has a confirmed handoff.
+// Do not infer acceptance from an elapsed user timer or an empty task list.
+export function queueHandoff(jobs) {
+    const active = jobs.filter(isUnfinishedJob);
+    if (!active.length) return null;
+    const phases = active.map(jobHandoff);
+    if (active.some(job => job.status !== 'running' || job.step !== 'wait_artifacts') ||
+        phases.some(phase => !['accepted', 'scheduled', 'ready'].includes(phase))) return 'local';
+    if (phases.includes('scheduled')) return 'scheduled';
+    return phases.includes('accepted') ? 'accepted' : null;
+}
+
 export function jobPhase(job) {
     if (job.status === 'queued' || job.step === 'queued_pdf') return 'queued';
     if (job.status === 'handed_off') return 'check';

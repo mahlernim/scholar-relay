@@ -1144,5 +1144,33 @@
   "ui_a5c99ad3": {
     "message": "本機監控已結束。請在此筆記本中查看已排程或生成中的結果。",
     "description": "Local monitoring ended. Check this notebook for scheduled or running results."
+  },
+  "ui_a1de2fdd": {
+    "message": "變更",
+    "description": "Change"
+  },
+  "ui_8ccc55ac": {
+    "message": "要求遭拒",
+    "description": "Request rejected"
+  },
+  "ui_7a000a14": {
+    "message": "正在確認 PDF 上傳狀態，不會重複傳送。",
+    "description": "Checking the PDF upload. It will not be sent again."
+  },
+  "ui_cfcf6d23": {
+    "message": "Gemini Notebook 拒絕了這份 PDF。請在筆記本中檢查檔案。",
+    "description": "Gemini Notebook rejected this PDF. Check the file in the notebook."
+  },
+  "ui_ccf4a1b8": {
+    "message": "適用於心智圖以外的所有生成內容。",
+    "description": "Applies to all artifacts except mind maps."
+  },
+  "ui_8bf6e724": {
+    "message": "如果無法產生資料表，請在筆記本對話中要求 CSV 格式。",
+    "description": "Data tables may be unavailable. Ask for CSV in notebook chat instead."
+  },
+  "ui_bfef0e73": {
+    "message": "可以關閉彈出視窗，但請讓 Chrome 保持開啟以完成剩餘工作。",
+    "description": "You can close this popup, but keep Chrome open for the remaining work."
   }
 }

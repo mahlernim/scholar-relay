@@ -283,5 +283,12 @@
   "Gemini Notebook opened an access page. Open Notebook in your browser and check access.": "Gemini Notebook ha aperto una pagina di accesso. Apri Notebook nel browser e verifica di poter accedere.",
   "Scheduled": "Programmato",
   "Gemini Notebook will generate scheduled artifacts later. You can close Chrome.": "Gemini Notebook genererà i contenuti programmati più tardi. Puoi chiudere Chrome.",
-  "Local monitoring ended. Check this notebook for scheduled or running results.": "Il monitoraggio locale è terminato. Controlla questo notebook per i risultati programmati o in corso."
+  "Local monitoring ended. Check this notebook for scheduled or running results.": "Il monitoraggio locale è terminato. Controlla questo notebook per i risultati programmati o in corso.",
+  "Change": "Modifica",
+  "Request rejected": "Richiesta rifiutata",
+  "Checking the PDF upload. It will not be sent again.": "Verifica del caricamento del PDF. Il file non verrà inviato di nuovo.",
+  "Gemini Notebook rejected this PDF. Check the file in the notebook.": "Gemini Notebook ha rifiutato il PDF. Controlla il file nel notebook.",
+  "Applies to all artifacts except mind maps.": "Si applica a tutti i risultati tranne le mappe mentali.",
+  "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "Se le tabelle di dati non sono disponibili, chiedi un CSV nella chat del notebook.",
+  "You can close this popup, but keep Chrome open for the remaining work.": "Puoi chiudere questo popup, ma lascia Chrome aperto per le attività rimanenti."
 }

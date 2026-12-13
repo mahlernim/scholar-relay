@@ -1479,3 +1479,75 @@ test('stopping during the page text add keeps the accepted text source identity'
   assert.deepEqual([job.status, job.sourceId, job.replacementSourceId, job.failedUrlSourceId], ['stopped', 'late-text-source', 'late-text-source', 'url-source']);
   assert.equal(w.files.size, 0);
 });
+
+test('registered PDFs reconcile by ID across restarts without repeating local or fallback uploads', async () => {
+  for (const local of [true, false]) {
+    const w = await worker();
+    installQueueService(w);
+    w.context.chrome.permissions = { contains: async () => true };
+    w.context.fetch = async () => new Response('%PDF-1.7\n copy', { headers: { 'content-type': 'application/pdf' } });
+    let uploads = 0, interrupted;
+    w.context.addFileSource = async (id, name, data, mime, onStage) => {
+      uploads++;
+      await onStage('pdf-id', 'start');
+      await onStage('pdf-id', 'finalize');
+      interrupted = structuredClone(w.data.jobQueue);
+      throw Object.assign(new Error('No acknowledgement'), {
+        code: 'TRANSIENT_MUTATION_UNCERTAIN', sourceId: 'pdf-id', uploadStage: 'finalize',
+      });
+    };
+    const message = { pdfUrl: 'https://journal.example.org/articles/a.pdf', pdfEvidence: 'citation_pdf_url', paywalled: true,
+      settings: { ...settings.DEFAULT_SETTINGS, generateInfographic: false, notificationEnabled: false } };
+    await w.startPipelineRequest(message, local ? { filename: 'paper.pdf', fileData: btoa('%PDF-1.7\n content') } : null);
+    await settleUntil(() => w.data.pipelineState.step === 'wait_source');
+    assert.equal(w.data.pipelineState.sourceId, 'pdf-id');
+    assert.equal(w.data.pipelineState.uploadUnconfirmed, true);
+    assert.equal(w.data.pipelineState.uploadStage, 'finalize');
+    const restarted = await worker({ initialQueue: interrupted });
+    const job = () => structuredClone(restarted.data.pipelineState);
+    assert.equal(job().step, 'wait_source');
+    assert.equal(job().sourceId, 'pdf-id');
+    assert.equal(job().uploadUnconfirmed, true);
+    assert.equal(job().importMethod, 'file');
+    restarted.context.listSources = async () => [{ id: 'other', status: api.SourceStatus.READY }];
+    await restarted.tickSourcePoll(job());
+    assert.equal(job().step, 'wait_source');
+    restarted.context.listSources = async () => [{ id: 'pdf-id', status: api.SourceStatus.READY }];
+    restarted.context.getNotebookTitle = async () => 'Ready';
+    restarted.context.generateAudio = async () => ({ taskId: 'audio', status: 'in_progress' });
+    await restarted.tickSourcePoll(job());
+    assert.equal(job().step, 'wait_artifacts');
+    assert.equal(job().uploadUnconfirmed, false);
+    assert.equal(uploads, 1);
+  }
+});
+
+test('a rejected PDF finalization keeps the registered source and notebook for inspection', async () => {
+  const w = await worker();
+  installQueueService(w);
+  w.context.addFileSource = async (id, name, data, mime, onStage) => {
+    await onStage('rejected-id', 'finalize');
+    throw Object.assign(new Error('PDF_UPLOAD_REJECTED: Gemini Notebook rejected the PDF upload.'), { code: 'PDF_UPLOAD_REJECTED' });
+  };
+  await w.startPipelineRequest({}, { filename: 'paper.pdf', fileData: btoa('%PDF-1.7\n retained bytes') });
+  await settleUntil(() => w.data.pipelineState.status === 'error');
+  assert.equal(w.data.pipelineState.failure.code, 'PDF_UPLOAD_REJECTED');
+  assert.equal(w.data.pipelineState.sourceId, 'rejected-id');
+  assert.ok(w.data.pipelineState.notebookUrl);
+});
+
+test('quiz and flashcards use the requested language from the saved job', async () => {
+  for (const name of ['Quiz', 'Flashcards']) {
+    const w = await worker();
+    const job = { ...running(), step: 'wait_source', sourceId: 'source',
+      settings: { ...settings.DEFAULT_SETTINGS, generateAudio: false, generateInfographic: false,
+        ['generate' + name]: true, language: 'ko' } };
+    w.data.pipelineState = job;
+    w.context.listSources = async () => [{ id: 'source', status: api.SourceStatus.READY }];
+    w.context.getNotebookTitle = async () => 'Paper';
+    let submitted;
+    w.context['generate' + name] = async (...args) => { submitted = args; return { taskId: 'quiz-id', status: 'pending' }; };
+    await w.tickSourcePoll(job);
+    assert.equal(submitted[5], 'ko');
+  }
+});
