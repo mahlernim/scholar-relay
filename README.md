@@ -6,6 +6,17 @@ ScholarRelay (Scholar Relay) imports PDFs, arXiv research papers, and webpages i
 
 > ScholarRelay is an independent open-source extension and is not affiliated with, authorized by, or endorsed by Google. It uses your existing signed-in Gemini Notebook browser session and never asks for your Google password or verification code.
 
+## Version 1.6.0
+
+Review your output choices before creating a notebook. Pick quiz question types, apply your language to quizzes and flashcards, and see progress for each result. When a selected format reaches its limit, you can request generation later for one eligible notebook.
+
+노트북을 만들기 전에 결과물과 언어를 확인하고 퀴즈 문제 유형을 선택할 수 있습니다. 퀴즈와 플래시카드에도 선택한 언어가 적용됩니다. 결과물별 진행 상황을 확인하고, 선택한 형식의 한도에 도달하면 지원되는 노트북 하나에 한해 나중에 생성을 요청할 수 있습니다.
+
+[1.6.0 release notes · 릴리스 노트](./docs/releases/v1.6.0.md) · [1.5.7](./docs/releases/v1.5.7.md) · [1.5.6](./docs/releases/v1.5.6.md)
+
+<details>
+<summary>Earlier updates · 이전 업데이트</summary>
+
 ## Version 1.5.5
 
 Version 1.5.5 adds Latin American Spanish interface text and notifications. Session guidance distinguishes sign-in from access restrictions. Scheduled artifacts remain distinct from active generation, and notebook links stay available when local monitoring ends. Release and Chrome Web Store publication states are recorded in the release notes.
@@ -28,6 +39,8 @@ Requests that may have changed a notebook are not replayed after an authenticati
 
 노트북을 변경했을 수 있는 요청은 인증 거부 후 다시 보내지 않습니다. 세션 복구 횟수를 제한하고, 마인드맵 저장과 노트북 삭제의 명시적 실패를 표시합니다. 결과 확인이 필요한 경우 접수된 노트 ID와 노트북 링크를 유지합니다.
 
+</details>
+
 ## Paper selection
 
 Select linked papers individually. Create separate notebooks or combine up to 20 sources in one notebook, optionally including the current webpage as context. The combined notebook waits for source readiness before generation. If a source cannot be processed, inspect the failure or explicitly skip it before continuing. Uncertain remote mutations are never replayed automatically.
@@ -46,7 +59,7 @@ The compact selector remembers its notebook mode. Optional per-site detection sh
 
 | Workflow | Settings |
 | --- | --- |
-| ![ScholarRelay completed workflow with collection assignment](./docs/screenshots/workflow.png) | ![ScholarRelay notebook, artifact, and experience settings](./docs/screenshots/settings.png) |
+| ![ScholarRelay queue showing ready, generating and queued work](./docs/screenshots/workflow.png) | ![ScholarRelay artifact and language settings](./docs/screenshots/settings.png) |
 
 ---
 
@@ -54,7 +67,7 @@ The compact selector remembers its notebook mode. Optional per-site detection sh
 
 ScholarRelay(Scholar Relay)는 PDF, arXiv 연구 논문, 웹페이지를 Gemini Notebook(이전 명칭 NotebookLM)으로 가져옵니다. 노트북을 정리하고 AI 오디오 오버뷰, 학습 자료 등 원하는 아티팩트를 한 번에 생성합니다.
 
-v1.5.5에서는 화면과 알림을 영어, 한국어, 일본어, 스페인어, 라틴 아메리카 스페인어, 프랑스어, 독일어, 브라질 포르투갈어, 중국어 간체, 이탈리아어, 중국어 번체, 힌디어, 아랍어, 네덜란드어로 제공합니다. 화면 언어는 Chrome 설정을 따르며 지원하지 않는 언어에서는 영어를 사용합니다. 아티팩트 생성 언어는 별도 설정이며 기존 선택값은 유지됩니다. 기술 진단은 상세 내용에 원문으로 표시됩니다.
+화면과 알림을 영어, 한국어, 일본어, 스페인어, 라틴 아메리카 스페인어, 프랑스어, 독일어, 브라질 포르투갈어, 중국어 간체, 이탈리아어, 중국어 번체, 힌디어, 아랍어, 네덜란드어로 제공합니다. 화면 언어는 Chrome 설정을 따르며 지원하지 않는 언어에서는 영어를 사용합니다. 아티팩트 생성 언어는 별도 설정이며 기존 선택값은 유지됩니다. 기술 진단은 상세 내용에 원문으로 표시됩니다.
 
 1.4.4는 생성 제한과 PDF 다운로드 대기를 명확히 표시하고, 논문이 아닌 페이지에서 자동화를 시작하기 전에 확인합니다. 실패하거나 중지된 ScholarRelay 노트북은 내용을 확인한 뒤 명시적으로 삭제할 수 있으며 자동 삭제는 하지 않습니다.
 
@@ -96,8 +109,8 @@ Chrome 120 이상과 Gemini Notebook에 로그인할 Google 계정이 필요합�
 ### 사용 방법
 
 1. PDF, arXiv 논문 또는 웹페이지를 열고 ScholarRelay 아이콘을 클릭합니다.
-2. 필요하면 **설정**에서 노트북, 아티팩트, 사용 환경 설정을 조정합니다.
-3. 감지된 소스를 **대기열에 추가**하거나 로컬 PDF를 저장합니다. 저장이 확인될 때까지 팝업을 열어 두세요.
+2. **변경**을 눌러 결과물과 언어를 조정합니다. 노트북과 사용 환경은 톱니바퀴에서 설정합니다.
+3. 감지된 소스로 **노트북 만들기**를 누르거나 로컬 PDF를 저장합니다. 저장이 확인될 때까지 팝업을 열어 두세요.
 4. 다른 논문을 열어 추가합니다. 각 논문은 추가 당시의 설정으로 별도 노트북과 결과물을 만듭니다.
 5. 대기열에서 진행 상태를 확인하고 **노트북 열기**를 클릭합니다.
 
@@ -111,7 +124,11 @@ Chrome 120 이상과 Gemini Notebook에 로그인할 Google 계정이 필요합�
 
 컬렉션 추가에 실패해도 소스 처리와 아티팩트 생성은 계속됩니다. 컬렉션 목록은 현재 로그인한 Gemini Notebook 계정에서 불러옵니다.
 
-아티팩트 언어는 오디오를 끈 상태에서도 오디오, 동영상, 보고서, 인포그래픽, 슬라이드 자료, 데이터 표에 공통으로 적용됩니다. 각 작업의 설정은 대기열에 추가할 때 저장됩니다.
+마인드맵을 제외한 모든 결과물에 공통 언어를 적용합니다. 퀴즈에서는 빈칸 채우기, 단일 선택, 복수 선택, 단답형 중 하나 이상을 고를 수 있습니다. 기본값은 네 가지 모두입니다. 각 작업에는 대기열에 추가한 시점의 설정이 저장됩니다.
+
+선택한 결과물 중 하나가 한도에 도달했다고 Gemini Notebook이 알려 오면 **이번 노트북만 나중에 생성**을 선택할 수 있습니다. 여러 소스를 합친 노트북도 가능합니다. 마인드맵과 데이터 표를 제외하고 노트북 하나만 선택해야 합니다. 선택한 모든 결과물의 생성 시점은 Gemini Notebook이 정하며 다음 작업에는 예약이 적용되지 않습니다.
+
+데이터 표 요청이 거절되면 노트북 채팅에서 CSV 형식으로 요청해 보세요. 다른 결과물의 상태는 대기열에서 따로 확인할 수 있습니다.
 
 논문은 하나씩 준비하며 최대 3개 노트북에서 동시에 결과물을 생성합니다. 저장 후 팝업을 닫아도 되지만 생성 요청이 접수될 때까지 Chrome을 실행해 두세요. 모든 요청의 접수가 확인되면 Chrome을 닫아도 Gemini Notebook에서 생성이 계속된다는 안내가 표시됩니다. 대기열 일시정지는 새 작업만 멈추고, 개별 작업 중지는 다른 논문에 영향을 주지 않습니다. 결과가 불확실하면 기존 노트북을 확인하세요.
 
@@ -132,7 +149,7 @@ Chrome 120 이상과 Gemini Notebook에 로그인할 Google 계정이 필요합�
 
 ## English
 
-Version 1.5.5 localizes the interface and notifications in English, Korean, Japanese, Spanish, Latin American Spanish, French, German, Brazilian Portuguese, Simplified Chinese, Italian, Traditional Chinese, Hindi, Arabic, and Dutch. The interface follows Chrome's language with English fallback. Artifact output language is a separate setting and existing choices are preserved. Original technical diagnostics remain available in Details.
+ScholarRelay localizes the interface and notifications in English, Korean, Japanese, Spanish, Latin American Spanish, French, German, Brazilian Portuguese, Simplified Chinese, Italian, Traditional Chinese, Hindi, Arabic, and Dutch. The interface follows Chrome's language with English fallback. Artifact output language is a separate setting and existing choices are preserved. Original technical diagnostics remain available in Details.
 
 ### Highlights
 
@@ -172,7 +189,7 @@ When switching from a manual installation to the store version, note your settin
 ### Use
 
 1. Open a PDF, arXiv paper, or webpage and click the ScholarRelay icon.
-2. If needed, open **Settings** and configure notebook, artifact, and experience options.
+2. Choose **Change** to adjust the selected artifacts and language. Use the gear for notebook and experience settings.
 3. Start with the detected source or choose a local PDF.
 4. Follow progress and click **Open in Gemini Notebook** when complete.
 
@@ -186,7 +203,11 @@ When switching from a manual installation to the store version, note your settin
 
 Source processing and artifact generation continue if collection assignment fails. Collections are loaded from the currently signed-in Gemini Notebook account.
 
-Artifact language is shared by audio, video, reports, infographics, slide decks, and data tables, even with Audio disabled. Each job keeps the settings selected when it was added.
+The output language applies to every artifact except mind maps. Choose any combination of fill in the blank, single choice, multiple select and short answer for quizzes. All four are enabled by default. Each job keeps the settings selected when it was added.
+
+When Gemini Notebook reports a limit for a selected format, choose **Generate later for this notebook** to request scheduling for all selected results. This requires a single notebook, which can combine sources, without mind maps or data tables. Gemini Notebook chooses the start time. The next job defaults to immediate generation.
+
+If a data table is rejected, ask for CSV in notebook chat. The queue shows the status of your other results separately.
 
 The queue prepares one paper at a time and monitors generation in up to three notebooks together. Once saved, you can close the popup. Keep Chrome running until all artifact requests are accepted. The popup then confirms that Gemini Notebook will keep generating even if Chrome closes. Pause queue stops new starts. Stopping one job leaves other papers alone. If an outcome is uncertain, check the existing notebook.
 
@@ -207,7 +228,7 @@ The queue holds up to 20 unfinished jobs. Local PDFs are saved temporarily on yo
 
 The consumer integration was heavily informed by [`teng-lin/notebooklm-py`](https://github.com/teng-lin/notebooklm-py).
 
-The consumer Gemini Notebook web application does not provide an official public API for this workflow. ScholarRelay uses unsupported internal web endpoints, so service changes may require compatibility updates.
+Google's [Gemini Notebook API preview](https://developers.google.com/notebook/docs) supports notebook and source operations. Artifact generation is still on the [API roadmap](https://developers.google.com/notebook/docs/roadmap). ScholarRelay uses your signed-in web session and internal web endpoints for the full workflow. Service changes may require compatibility updates.
 
 [Developer notes](./docs/DEVELOPMENT.md) cover implementation decisions, release troubleshooting, and the Chrome Web Store submission history.
 

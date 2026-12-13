@@ -12,7 +12,7 @@ for (const disabled of [null, ...fields]) {
     const elements = Object.fromEntries(fields.map(k => [k, {}]));
     const context = vm.createContext({ DEFAULTS: DEFAULT_SETTINGS, DEFAULT_SETTINGS,
       chrome: { storage: { local: { get: async () => ({ userSettings: saved }) } } },
-      document: { getElementById: id => elements[id] }, SELECT_MAP: {}, RADIO_NAMES: [], TEXTAREA_MAP: {},
+      document: { getElementById: id => elements[id], querySelectorAll: () => [] }, SELECT_MAP: {}, RADIO_NAMES: [], TEXTAREA_MAP: {},
       TOGGLE_MAP: Object.fromEntries(fields.map(k => [k, k])), updateReportPromptHint() {},
     });
     vm.runInContext(popup.slice(popup.indexOf('async function loadSettings()'), popup.indexOf('async function refreshCollections()')), context);

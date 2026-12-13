@@ -1172,5 +1172,45 @@
   "ui_bfef0e73": {
     "message": "यह पॉप-अप बंद कर सकते हैं, लेकिन बाकी काम के लिए Chrome खुला रखें।",
     "description": "You can close this popup, but keep Chrome open for the remaining work."
+  },
+  "ui_b1917bfc": {
+    "message": "सवालों के प्रकार",
+    "description": "Question types"
+  },
+  "ui_7a5591a8": {
+    "message": "एक विकल्प",
+    "description": "Single choice"
+  },
+  "ui_75cdcfc3": {
+    "message": "कई विकल्प",
+    "description": "Multiple select"
+  },
+  "ui_9ba2dec2": {
+    "message": "खाली जगह भरें",
+    "description": "Fill in the blank"
+  },
+  "ui_6a26aed9": {
+    "message": "छोटा जवाब",
+    "description": "Short answer"
+  },
+  "ui_b4d106b2": {
+    "message": "कम से कम एक प्रकार का सवाल चुनें।",
+    "description": "Choose at least one question type."
+  },
+  "ui_4d552aee": {
+    "message": "इस नोटबुक के लिए बाद में जनरेट करें",
+    "description": "Generate later for this notebook"
+  },
+  "ui_de8da304": {
+    "message": "सीमा पूरी हो गई। Gemini Notebook चुने गए सभी नतीजों का समय तय करेगा। इसमें कई घंटे लग सकते हैं।",
+    "description": "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours."
+  },
+  "ui_6a556718": {
+    "message": "बाद में जनरेट करने के लिए माइंड मैप और डेटा टेबल के बिना एक नोटबुक चुनें।",
+    "description": "Generate later requires one notebook without mind maps or data tables."
+  },
+  "ui_429c1b40": {
+    "message": "नोटबुक बनाएँ और बाद में जनरेट करें",
+    "description": "Create notebook and generate later"
   }
 }

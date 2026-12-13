@@ -2,7 +2,7 @@ import { pdfWaitReason } from './source-import.js';
 import { canRecoverPageText, extractPageText } from './page-text.js';
 import { activeUsage, actionLimited, formatReset } from './usage.js';
 import { queueHandoff, jobHandoff, jobPhase, isUnfinishedJob, jobElapsedText, jobReadyCount, hasJobActivity } from './job-queue.js';
-import { DEFAULT_SETTINGS as DEFAULTS } from './settings.js';
+import { DEFAULT_SETTINGS as DEFAULTS, selectedArtifacts, supportsLater } from './settings.js';
 import { t, localizeStaticDocument, progressDetail, errorSummary, generationLimitSummary, pdfWaitSummary, artifactLabel, taskStatusLabel, artifactMetadataText } from './i18n.js';
 import { inspectPaperPage } from './content.js';
 import { choosePdfTitle, choosePdfFileTitle } from './pdf-metadata.js';
@@ -35,6 +35,7 @@ let queueSnapshot = { jobs: [], paused: false };
 let usageSnapshot = null;
 const pageTextChoices = new Set();
 function renderUsage() {
+    renderTiming();
     const window = activeUsage(usageSnapshot);
     const locale = chrome.i18n?.getUILanguage?.();
     const subtitle = document.querySelector('.header .subtitle');
@@ -247,10 +248,11 @@ async function refreshQueue() {
     const active = queue.jobs.filter(isUnfinishedJob);
     const finished = queue.jobs.filter(job => !isUnfinishedJob(job)).reverse();
     const card = job => {
+        const summary = taskSummary(job);
         return '<article class="job-card" data-job="' + escapeHtml(job.runId) + '">' +
             '<button class="job-title" dir="auto" data-show="' + escapeHtml(job.runId) + '">' + escapeHtml(job.sourceTitle || job.notebookTitle || job.pdfUrl || t('Source')) + '</button>' +
             queueStatusHtml(job) +
-            (taskSummary(job) ? '<p class="task-summary">' + escapeHtml(taskSummary(job)) + '</p>' : '') +
+            (summary ? '<p class="task-summary">' + escapeHtml(summary) + '</p>' : '') +
             '<p class="job-hint">' + escapeHtml(handoffMessage(job)) + '</p>' +
             '<div class="job-actions">' + (job.notebookUrl ? '<a href="' + escapeHtml(job.notebookUrl) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t('Open notebook')) + '</a>' : '') +
             (job.status === 'running' && job.step === 'wait_pdf_access' ?
@@ -317,17 +319,23 @@ async function refreshQueue() {
 }
 
 async function enqueueRequest(message) {
+    const option = document.getElementById('generate-later');
+    const generateLater = !!option?.checked;
     const settings = listenersWired ? await saveSettings() : ((await chrome.storage.local.get('userSettings')).userSettings || {});
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const pageTabId = tab && (tab.url === message.pageUrl || message.sources?.some(source => source.pageUrl === tab.url)) ? tab.id : null;
     const requestId = message.requestId || crypto.randomUUID();
     let response;
-    try { response = await chrome.runtime.sendMessage({ ...message, pageTabId, requestId, settings }); }
+    try { response = await chrome.runtime.sendMessage({ ...message, pageTabId, requestId, settings, generateLater }); }
     catch (error) {
         const queue = await chrome.runtime.sendMessage({ type: 'GET_QUEUE' });
         const saved = queue?.jobs?.find(job => job.requestId === requestId);
         if (!saved) throw error;
         response = { ok: true, runId: saved.runId };
+    }
+    if (response?.ok && option) {
+        option.checked = false;
+        renderTiming();
     }
     return response;
 }
@@ -441,6 +449,11 @@ async function loadSettings() {
         if (el) el.value = s[key] ?? '';
     }
 
+    const types = Array.isArray(s.quizQuestionTypes) && s.quizQuestionTypes.some(type => DEFAULTS.quizQuestionTypes.includes(type))
+        ? s.quizQuestionTypes : DEFAULTS.quizQuestionTypes;
+    for (const option of document.querySelectorAll('[name="quizType"]')) {
+        option.checked = types.includes(Number(option.value));
+    }
     updateReportPromptHint();
 }
 
@@ -518,6 +531,7 @@ async function saveSettings() {
         if (el) s[key] = el.value.trim();
     }
 
+    s.quizQuestionTypes = [...document.querySelectorAll('[name="quizType"]:checked')].map(input => Number(input.value)).sort();
     const current = ((await chrome.storage.local.get('userSettings')).userSettings) || {};
     const settings = { ...current, ...s };
     await chrome.storage.local.set({ userSettings: settings });
@@ -525,29 +539,69 @@ async function saveSettings() {
     return settings;
 }
 
-const ARTIFACT_SETTING_TYPES = {
-    generateAudio: 'audio', generateVideo: 'video', generateReport: 'report',
-    generateQuiz: 'quiz', generateFlashcards: 'flashcards', generateInfographic: 'infographic',
-    generateSlideDeck: 'slide_deck', generateMindMap: 'mind_map', generateDataTable: 'data_table',
-};
+let summarySettings;
+function renderTiming() {
+    const prompt = document.getElementById('later-option');
+    if (!prompt || !summarySettings) return;
+    const choice = document.getElementById('generate-later');
+    const multi = contentEl.dataset.renderMode === 'papers' && paperView;
+    const singleNotebook = !multi || multi.mode === 'one' || multi.selected.size === 1;
+    const allowed = singleNotebook && supportsLater(summarySettings);
+    const limited = selectedArtifacts(summarySettings).some(type => actionLimited(usageSnapshot, type));
+    // Expiry of the usage meter must never switch a checked request to immediate.
+    if (!allowed) choice.checked = false;
+    prompt.hidden = !limited && !choice.checked;
+    choice.disabled = !allowed || prompt.hidden;
+    choice.parentElement.hidden = !allowed;
+    const help = document.getElementById('later-help');
+    const text = allowed ? t('Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.')
+        : t('Generate later requires one notebook without mind maps or data tables.');
+    if (help.textContent !== text) help.textContent = text;
+    const button = contentEl.querySelector('.btn-generate');
+    if (!button || button.disabled) return;
+    if (choice.checked) {
+        button.dataset.immediate ||= button.textContent;
+        const label = t('Create notebook and generate later');
+        if (button.textContent !== label) button.textContent = label;
+    } else if (button.dataset.immediate) {
+        button.textContent = button.dataset.immediate;
+        delete button.dataset.immediate;
+    }
+}
+
+function resetTiming() {
+    const option = document.getElementById('generate-later');
+    if (option) option.checked = false;
+    renderTiming();
+}
+
+contentEl.addEventListener('change', event => {
+    if (event.target.id === 'generate-later') renderTiming();
+});
 
 // Shows which artifacts a new job will request, next to the start button.
 function artifactSummaryHtml() {
     return '<button type="button" class="artifact-summary" id="artifact-summary" aria-controls="settings-panel"><span></span><b>' +
-        escapeHtml(t('Change')) + '</b></button>';
+        escapeHtml(t('Change')) + '</b></button>' +
+        '<div class="later-option" id="later-option" hidden><label><input type="checkbox" id="generate-later" aria-describedby="later-help">' +
+        escapeHtml(t('Generate later for this notebook')) + '</label><p class="s-help" id="later-help"></p></div>';
 }
 
 async function updateArtifactSummary(saved) {
     const settings = { ...DEFAULTS, ...(saved || (await chrome.storage.local.get('userSettings')).userSettings) };
     const button = document.getElementById('artifact-summary');
     if (!button) return;
-    const names = Object.entries(ARTIFACT_SETTING_TYPES).filter(([key]) => settings[key]).map(([, type]) => {
+    const types = selectedArtifacts(settings);
+    if (summarySettings && types.join() !== selectedArtifacts(summarySettings).join()) resetTiming();
+    summarySettings = settings;
+    renderTiming();
+    const names = types.map(type => {
         const label = artifactLabel(type).replace(/^[^\p{L}\p{N}]+/u, '');
         const length = { short: 'Short', default: 'Default', long: 'Long' }[settings.audioLength] || 'Long';
         return type === 'audio' ? `${label} (${t(length)})` : label;
     });
     const language = [...document.getElementById('s-language').options].find(option => option.value === settings.language)?.textContent || settings.language;
-    const showLanguage = Object.entries(ARTIFACT_SETTING_TYPES).some(([key, type]) => settings[key] && type !== 'mind_map');
+    const showLanguage = types.some(type => type !== 'mind_map');
     const compact = names.slice(0, 2).join(' · ') + (names.length > 2 ? ' +' + (names.length - 2) : '');
     button.querySelector('span').textContent = [compact, showLanguage && language].filter(Boolean).join(' · ');
     button.title = [names.join(', '), showLanguage && language].filter(Boolean).join(' · ');
@@ -679,6 +733,14 @@ function wireSettingsListeners() {
             });
         });
     }
+    for (const choice of document.querySelectorAll('[name="quizType"]')) {
+        choice.addEventListener('change', async () => {
+            const empty = !document.querySelector('[name="quizType"]:checked');
+            if (empty) choice.checked = true;
+            document.getElementById('question-warning').hidden = !empty;
+            if (!empty) await saveSettings();
+        });
+    }
     // Artifact toggles -- validate at-least-1 on change
     for (const id of ARTIFACT_TOGGLE_IDS) {
         document.getElementById(id)?.addEventListener('change', async function () {
@@ -688,6 +750,12 @@ function wireSettingsListeners() {
                 setTimeout(() => showArtifactWarning(false), 3000);
             } else {
                 showArtifactWarning(false);
+            }
+            if (id === 's-generateQuiz') {
+                const quiz = document.getElementById('sec-quiz');
+                if (this.checked !== quiz.classList.contains('expanded')) quiz.querySelector('.s-section-header').click();
+                document.getElementById('question-warning').hidden = true;
+                if (this.checked) quiz.querySelector('.question-options').scrollIntoView({ block: 'nearest' });
             }
             await saveSettings();
         });
@@ -810,16 +878,18 @@ async function renderPaperSelection(data) {
         contentEl.querySelectorAll('[name="paper-mode"]').forEach(radio => radio.checked = radio.value === view.mode);
         const count = selected.size + (one && view.context ? 1 : 0);
         el('paper-count').textContent = t('$1 of $2 selected', [selected.size, data.candidates.length + (data.truncated ? '+' : '')]);
+        delete el('paper-add').dataset.immediate;
         el('paper-add').textContent = one ? (count === 1 ? t('Create notebook with one source') : t('Create notebook with $1 sources', [count])) : (selected.size === 1 ? t('Create one notebook') : t('Create $1 notebooks', [selected.size]));
         el('paper-add').disabled = !!view.busy || !count || count > 20 || (one && !view.title.trim());
+        renderTiming();
         save().catch(console.warn);
     };
-    contentEl.querySelectorAll('[data-candidate]').forEach(box => box.onchange = () => { box.checked ? selected.add(box.dataset.candidate) : selected.delete(box.dataset.candidate); update(); });
-    contentEl.querySelectorAll('[name="paper-mode"]').forEach(radio => radio.onchange = () => { view.mode = radio.value; chrome.storage.local.set({ notebookMode: view.mode }); update(); });
-    el('paper-all').onclick = () => { data.candidates.forEach(item => selected.add(item.id)); update(); };
-    el('paper-clear').onclick = () => { selected.clear(); update(); };
+    contentEl.querySelectorAll('[data-candidate]').forEach(box => box.onchange = () => { resetTiming(); box.checked ? selected.add(box.dataset.candidate) : selected.delete(box.dataset.candidate); update(); });
+    contentEl.querySelectorAll('[name="paper-mode"]').forEach(radio => radio.onchange = () => { resetTiming(); view.mode = radio.value; chrome.storage.local.set({ notebookMode: view.mode }); update(); });
+    el('paper-all').onclick = () => { resetTiming(); data.candidates.forEach(item => selected.add(item.id)); update(); };
+    el('paper-clear').onclick = () => { resetTiming(); selected.clear(); update(); };
     el('paper-title').oninput = () => { view.title = el('paper-title').value; update(); };
-    el('paper-context').onchange = () => { view.context = el('paper-context').checked; update(); };
+    el('paper-context').onchange = () => { resetTiming(); view.context = el('paper-context').checked; update(); };
     el('paper-webpage').onclick = () => startPipeline(data.pageUrl, data.pageUrl, 'webpage', data.sourceTitle);
     el('paper-auto').onclick = async () => {
         const origin = new URL(data.pageUrl).origin + '/*';

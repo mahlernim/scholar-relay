@@ -24,7 +24,7 @@ import { activeUsage, actionLimited } from './usage.js';
  * 7. Notify + chime on completion
  */
 
-import { DEFAULT_SETTINGS } from './settings.js';
+import { DEFAULT_SETTINGS, selectedArtifacts, supportsLater, quizTypeExclusions } from './settings.js';
 import { createJobQueue, canStartNextJob, isUnfinishedJob, isUnsettledArtifactTask, MAX_QUEUED_JOBS, MAX_QUEUED_PDF_BYTES } from './job-queue.js';
 import { createQueuedPdfStore } from './queued-pdfs.js';
 import { t, errorSummary, generationLimitSummary, pdfWaitSummary } from './i18n.js';
@@ -1121,6 +1121,8 @@ async function tickSourcePollOperation(state) {
             }, { expectedSteps: ['generate_artifacts'] });
         };
 
+        const timing = { later: state.generateLater === true };
+        if (timing.later && !supportsLater(settings)) throw new Error('Unsupported deferred artifact selection');
         const artifactRequests = [
             {
                 enabled: settings.generateAudio !== false,
@@ -1130,7 +1132,7 @@ async function tickSourcePollOperation(state) {
                     settings.language,
                     resolveAudioLength(settings.audioLength),
                     resolveAudioFormat(settings.audioFormat),
-                    settings.audioPrompt || null
+                    settings.audioPrompt || null, timing
                 ),
             },
             {
@@ -1142,7 +1144,7 @@ async function tickSourcePollOperation(state) {
                     resolveInfographicOrientation(settings.infographicOrientation),
                     resolveInfographicDetail(settings.infographicDetail),
                     resolveInfographicStyle(settings.infographicNativeStyle),
-                    buildInfographicInstructions(settings)
+                    buildInfographicInstructions(settings), timing
                 ),
             },
             {
@@ -1154,7 +1156,7 @@ async function tickSourcePollOperation(state) {
                     resolveVideoStyle(settings.videoStyle),
                     settings.videoPrompt || null,
                     settings.language,
-                    settings.videoStylePrompt || null
+                    settings.videoStylePrompt || null, timing
                 ),
             },
             {
@@ -1164,7 +1166,7 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveReportFormat(settings.reportFormat),
                     settings.reportPrompt || null,
-                    settings.language
+                    settings.language, timing
                 ),
             },
             {
@@ -1174,7 +1176,8 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveQuizQuantity(settings.quizQuantity),
                     resolveQuizDifficulty(settings.quizDifficulty),
-                    settings.quizPrompt || null, settings.language
+                    settings.quizPrompt || null, settings.language,
+                    { ...timing, questionTypes: settings.quizQuestionTypes }
                 ),
             },
             {
@@ -1184,7 +1187,7 @@ async function tickSourcePollOperation(state) {
                     state.notebookId, sourceIds,
                     resolveQuizQuantity(settings.flashcardsQuantity),
                     resolveQuizDifficulty(settings.flashcardsDifficulty),
-                    settings.flashcardsPrompt || null, settings.language
+                    settings.flashcardsPrompt || null, settings.language, timing
                 ),
             },
             {
@@ -1195,7 +1198,7 @@ async function tickSourcePollOperation(state) {
                     resolveSlideDeckFormat(settings.slideDeckFormat),
                     resolveSlideDeckLength(settings.slideDeckLength),
                     settings.slideDeckPrompt || null,
-                    settings.language
+                    settings.language, timing
                 ),
             },
             {
@@ -1729,10 +1732,8 @@ async function runPipelineOperation(runId, pdfUrl, pageUrl, uploadFile = null, s
 // =========================================================================
 
 function assertArtifactSelection(settings) {
-    if (settings.generateAudio !== false || [
-        'generateInfographic', 'generateVideo', 'generateReport', 'generateQuiz',
-        'generateFlashcards', 'generateSlideDeck', 'generateMindMap', 'generateDataTable',
-    ].some(key => !!settings[key])) return;
+    if (settings.generateQuiz) quizTypeExclusions(settings.quizQuestionTypes);
+    if (selectedArtifacts(settings).length) return;
     const error = new Error('Select at least one artifact before starting.');
     error.code = 'NO_ARTIFACT_SELECTED';
     throw error;
@@ -1814,6 +1815,11 @@ async function startPipelineRequest(message, uploadFile = null) {
     await ensureBootReconciled();
     const settings = { ...DEFAULT_SETTINGS, ...(message.settings || await getSettings()) };
     assertArtifactSelection(settings);
+    // Timing is a per-notebook choice, never a preference inherited by other jobs.
+    if (message.generateLater !== undefined && (typeof message.generateLater !== 'boolean' ||
+        (message.generateLater && !supportsLater(settings)))) {
+        throw Object.assign(new Error('Unsupported deferred artifact selection'), { code: 'UNSUPPORTED_DEFERRED_REQUEST' });
+    }
     const sources = validateCombinedSources(message.sources);
     if (sources) message = { ...message, ...sources[0], sourceTitle: normalizeSourceTitle(message.notebookTitle) || normalizeSourceTitle(message.sourceTitle) };
     let file = null;
@@ -1847,7 +1853,7 @@ async function startPipelineRequest(message, uploadFile = null) {
             }
             const job = {
                 ...INITIAL_STATE, sources, sourceIndex: 0, status: 'queued', runId, requestId: message.requestId || runId,
-                step: 'queued', queuedAt: new Date().toISOString(), settings,
+                step: 'queued', queuedAt: new Date().toISOString(), settings, generateLater: message.generateLater === true,
                 pdfUrl: file ? file.filename : message.pdfUrl,
                 sourceType: file ? 'pdf' : (message.sourceType || 'pdf'),
                 pageUrl: message.pageUrl || null, pageTabId: Number.isInteger(message.pageTabId) ? message.pageTabId : null,

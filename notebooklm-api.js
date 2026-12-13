@@ -1,5 +1,6 @@
 import { withRequestDeadline } from './request-deadline.js';
 import { retryGate, retryWaitError, parseRetryAfter } from './retry-policy.js';
+import { quizTypeExclusions } from './settings.js';
 import { meterEnabled, decodeUsage } from './usage.js';
 /**
  * NotebookLM API client for Chrome Extension (service worker context).
@@ -1325,7 +1326,7 @@ async function getSourceIds(notebookId) {
  * @param {string|null} instructions  Custom prompt/instructions text
  * Returns { taskId, status }
  */
-async function generateAudio(notebookId, sourceIds = null, language = 'en', audioLength = AudioLength.LONG, audioFormat = null, instructions = null) {
+async function generateAudio(notebookId, sourceIds = null, language = 'en', audioLength = AudioLength.LONG, audioFormat = null, instructions = null, options = {}) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
   }
@@ -1358,13 +1359,7 @@ async function generateAudio(notebookId, sourceIds = null, language = 'en', audi
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.AUDIO);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.AUDIO, options);
 }
 
 /**
@@ -1384,7 +1379,8 @@ async function generateVideo(
   videoStyle = VideoStyle.AUTO_SELECT,
   instructions = null,
   language = 'en',
-  stylePrompt = null
+  stylePrompt = null,
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1430,13 +1426,7 @@ async function generateVideo(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.VIDEO);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.VIDEO, options);
 }
 
 /**
@@ -1453,7 +1443,8 @@ async function generateReport(
   sourceIds = null,
   reportFormat = ReportFormat.STUDY_GUIDE,
   instructions = null,
-  language = 'en'
+  language = 'en',
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1519,13 +1510,7 @@ async function generateReport(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.REPORT);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.REPORT, options);
 }
 
 /**
@@ -1537,7 +1522,10 @@ async function generateReport(
  * @param {string|null} instructions  Custom prompt
  * Returns { taskId, status }
  */
-async function generateQuiz(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null, language = null) {
+async function generateQuiz(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null, language = null, options = {}) {
+  const excluded = quizTypeExclusions(options.questionTypes);
+  const quizOptions = [quantity || null, difficulty || null];
+  if (excluded.length) quizOptions.push(null, excluded);
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
   }
@@ -1567,29 +1555,20 @@ async function generateQuiz(notebookId, sourceIds = null, quantity = QuizQuantit
           null,
           null,
           null,
-          [
-            quantity || null,
-            difficulty || null,
-          ],
+          quizOptions,
         ],
       ],
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.QUIZ);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.QUIZ, options);
 }
 
 /**
  * Generate flashcards (same RPC type as quiz, isFlashcard = true).
  * Returns { taskId, status }
  */
-async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null, language = null) {
+async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQuantity.STANDARD, difficulty = QuizDifficulty.MEDIUM, instructions = null, language = null, options = {}) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
   }
@@ -1627,13 +1606,7 @@ async function generateFlashcards(notebookId, sourceIds = null, quantity = QuizQ
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.QUIZ);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.QUIZ, options);
 }
 
 /**
@@ -1647,7 +1620,8 @@ async function generateSlideDeck(
   deckFormat = SlideDeckFormat.DETAILED_DECK,
   deckLength = SlideDeckLength.DEFAULT,
   instructions = null,
-  language = 'en'
+  language = 'en',
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1686,13 +1660,7 @@ async function generateSlideDeck(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
-
-  return parseGenerationResult(result, ArtifactTypeCode.SLIDE_DECK);
+  return submitArtifact(notebookId, params, ArtifactTypeCode.SLIDE_DECK, options);
 }
 
 /**
@@ -1833,7 +1801,8 @@ async function generateInfographic(
   orientation = InfographicOrientation.LANDSCAPE,
   detail = InfographicDetail.STANDARD,
   style = InfographicStyle.AUTO_SELECT,
-  instructions = null
+  instructions = null,
+  options = {}
 ) {
   if (!sourceIds) {
     sourceIds = await getSourceIds(notebookId);
@@ -1872,13 +1841,16 @@ async function generateInfographic(
     ],
   ];
 
-  const result = await rpcCall(
-    RPCMethod.CREATE_ARTIFACT, params,
-    `/notebook/${notebookId}`,
-    true
-  );
+  return submitArtifact(notebookId, params, ArtifactTypeCode.INFOGRAPHIC, options);
+}
 
-  return parseGenerationResult(result, ArtifactTypeCode.INFOGRAPHIC);
+async function submitArtifact(notebookId, params, type, { later = false } = {}) {
+  if (typeof later !== 'boolean') throw new TypeError('Invalid generation timing');
+  // Web CreateArtifactRequest field 7 wraps the Generate later flag. Omitting
+  // it keeps ordinary calls byte-compatible. Never retry a refused request.
+  if (later) params.push(null, null, null, [true]);
+  const result = await rpcCall(RPCMethod.CREATE_ARTIFACT, params, `/notebook/${notebookId}`, true);
+  return parseGenerationResult(result, type);
 }
 
 function parseGenerationResult(result, expectedType = null) {

@@ -1172,5 +1172,45 @@
   "ui_bfef0e73": {
     "message": "Vous pouvez fermer cette fenêtre, mais laissez Chrome ouvert pour les tâches restantes.",
     "description": "You can close this popup, but keep Chrome open for the remaining work."
+  },
+  "ui_b1917bfc": {
+    "message": "Types de questions",
+    "description": "Question types"
+  },
+  "ui_7a5591a8": {
+    "message": "Choix unique",
+    "description": "Single choice"
+  },
+  "ui_75cdcfc3": {
+    "message": "Choix multiples",
+    "description": "Multiple select"
+  },
+  "ui_9ba2dec2": {
+    "message": "Texte à trous",
+    "description": "Fill in the blank"
+  },
+  "ui_6a26aed9": {
+    "message": "Réponse courte",
+    "description": "Short answer"
+  },
+  "ui_b4d106b2": {
+    "message": "Sélectionnez au moins un type de question.",
+    "description": "Choose at least one question type."
+  },
+  "ui_4d552aee": {
+    "message": "Générer plus tard pour ce notebook",
+    "description": "Generate later for this notebook"
+  },
+  "ui_de8da304": {
+    "message": "Limite atteinte. Gemini Notebook planifie toutes les créations sélectionnées. Cela peut prendre plusieurs heures.",
+    "description": "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours."
+  },
+  "ui_6a556718": {
+    "message": "Pour générer plus tard, choisissez un seul notebook sans carte mentale ni tableau de données.",
+    "description": "Generate later requires one notebook without mind maps or data tables."
+  },
+  "ui_429c1b40": {
+    "message": "Créer le notebook et générer plus tard",
+    "description": "Create notebook and generate later"
   }
 }

@@ -439,6 +439,17 @@
       overflow-wrap: anywhere;
     }
     #queue-guidance.local { background: #fff4df; color: #724300; border-color: var(--warning); }
+    .question-options { border: 0; margin-bottom: 9px; min-width: 0; }
+    #sec-quiz:not(:has(#s-generateQuiz:checked)) .question-options { display: none; }
+    .question-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 7px; }
+    .question-grid label, .later-option label { display: flex; align-items: center; gap: 6px; font-size: 12px; min-height: 26px; cursor: pointer; overflow-wrap: anywhere; }
+    .question-grid input, .later-option input { accent-color: var(--accent); width: 15px; height: 15px; flex: none; }
+    .question-grid input:focus-visible, .later-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    #question-warning { color: var(--warning); font-size: 12px; }
+    .later-option { margin: 0 0 8px; padding: 7px 9px; border-radius: var(--radius); border: 1px solid #e2c896; background: #fff9ed; }
+    .later-option label { font-weight: 600; }
+    .later-option [hidden] { display: none; }
+    .later-option .s-help { color: #694208; line-height: 1.4; overflow-wrap: anywhere; }
     .task-summary { font-size: 12px; margin-block: 4px 6px; line-height: 1.4; overflow-wrap: anywhere; }
     .job-hint:empty { display: none; }
     .job-phase + .job-hint:empty + .job-actions { margin-top: 6px; }
@@ -1024,6 +1035,16 @@
           <span class="s-section-arrow">▸</span>
         </div>
         <div class="s-section-content">
+          <fieldset class="question-options">
+            <legend class="s-label">Question types</legend>
+            <div class="question-grid">
+              <label><input type="checkbox" name="quizType" value="2" checked>Single choice</label>
+              <label><input type="checkbox" name="quizType" value="3" checked>Multiple select</label>
+              <label><input type="checkbox" name="quizType" value="1" checked>Fill in the blank</label>
+              <label><input type="checkbox" name="quizType" value="4" checked>Short answer</label>
+            </div>
+            <p id="question-warning" role="status" hidden>Choose at least one question type.</p>
+          </fieldset>
           <div class="s-field">
             <span class="s-label">Quantity</span>
             <div class="s-radio-group">

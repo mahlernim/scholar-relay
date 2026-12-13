@@ -1147,3 +1147,47 @@ test('a registered PDF needs an explicit final acknowledgement, with no private 
     assert.equal(calls.filter(c => c.options.method === 'POST').length, 3);
   }
 });
+
+test('seven supported builders opt into deferred generation without changing the artifact descriptor', async () => {
+  const params = [];
+  installFetch((url, options) => {
+    if (url.endsWith('/')) return tokenResponse();
+    params.push(decodeRpcParams(options));
+    return rpcResponse(__testing.RPCMethod.CREATE_ARTIFACT, [['scheduled-task-1', null, 1, null, 7]]);
+  });
+  for (const [generate, position] of [[generateAudio, 6], [generateVideo, 7], [generateReport, 5],
+    [generateQuiz, 6], [generateFlashcards, 6], [generateSlideDeck, 6], [generateInfographic, 7]]) {
+    const args = ['notebook-id-12345', ['source-id-12345'], ...Array(position - 2).fill(undefined)];
+    await generate(...args);
+    const scheduled = await generate(...args, { later: true });
+    assert.equal(scheduled.taskId, 'scheduled-task-1');
+    assert.equal(scheduled.status, 'scheduled');
+    assert.equal(params.at(-2).length, 3);
+    assert.deepEqual(params.at(-1), [...params.at(-2), null, null, null, [true]], generate.name);
+  }
+  await assert.rejects(generateAudio('notebook-id-12345', ['source-id-12345'], 'en', 2, 1, null, { later: 'false' }), /timing/);
+  assert.equal(params.length, 14);
+});
+
+test('quiz types serialize only the excluded codes and compose with language, prompt and later', async () => {
+  const params = [];
+  installFetch((url, options) => {
+    if (url.endsWith('/')) return tokenResponse();
+    params.push(decodeRpcParams(options));
+    return rpcResponse(__testing.RPCMethod.CREATE_ARTIFACT, [['quiz-task-12345', null, 4, null, 1]]);
+  });
+  const args = ['notebook-id-12345', ['source-id-12345'], QuizQuantity.MORE, QuizDifficulty.HARD, 'Practice', 'ko'];
+  for (let mask = 1; mask <= 15; mask++) {
+    const types = [1, 2, 3, 4].filter(code => mask & (1 << (code - 1)));
+    const avoid = [1, 2, 3, 4].filter(code => !types.includes(code));
+    await generateQuiz(...args, { questionTypes: types.reverse(), later: true });
+    const actual = params.at(-1);
+    assert.deepEqual(actual[2][9][1].slice(2, 4), ['Practice', 'ko']);
+    assert.deepEqual(actual[2][9][1][7], avoid.length ? [3, 3, null, avoid] : [3, 3]);
+    assert.deepEqual(actual[6], [true]);
+  }
+  for (const bad of [[], [1, 1], [0], [5], ['1'], [true], null, 'all']) {
+    await assert.rejects(generateQuiz(...args, { questionTypes: bad }), { code: 'INVALID_QUIZ_TYPES' });
+  }
+  assert.equal(params.length, 15);
+});

@@ -290,5 +290,15 @@
   "Gemini Notebook rejected this PDF. Check the file in the notebook.": "Gemini Notebook 拒絕了這份 PDF。請在筆記本中檢查檔案。",
   "Applies to all artifacts except mind maps.": "適用於心智圖以外的所有生成內容。",
   "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "如果無法產生資料表，請在筆記本對話中要求 CSV 格式。",
-  "You can close this popup, but keep Chrome open for the remaining work.": "可以關閉彈出視窗，但請讓 Chrome 保持開啟以完成剩餘工作。"
+  "You can close this popup, but keep Chrome open for the remaining work.": "可以關閉彈出視窗，但請讓 Chrome 保持開啟以完成剩餘工作。",
+  "Question types": "題型",
+  "Single choice": "單選",
+  "Multiple select": "複選",
+  "Fill in the blank": "填空",
+  "Short answer": "簡答",
+  "Choose at least one question type.": "請至少選擇一種題型。",
+  "Generate later for this notebook": "僅為這個筆記本稍後生成",
+  "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.": "已達上限。Gemini Notebook 會安排產生所有選取的內容，可能需要數小時。",
+  "Generate later requires one notebook without mind maps or data tables.": "如要稍後生成，請選擇一個筆記本，並取消選取心智圖與資料表。",
+  "Create notebook and generate later": "建立筆記本並稍後生成"
 }

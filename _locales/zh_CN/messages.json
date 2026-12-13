@@ -1172,5 +1172,45 @@
   "ui_bfef0e73": {
     "message": "可关闭此弹窗，但请保持 Chrome 开启以完成剩余任务。",
     "description": "You can close this popup, but keep Chrome open for the remaining work."
+  },
+  "ui_b1917bfc": {
+    "message": "问题类型",
+    "description": "Question types"
+  },
+  "ui_7a5591a8": {
+    "message": "单选",
+    "description": "Single choice"
+  },
+  "ui_75cdcfc3": {
+    "message": "多选",
+    "description": "Multiple select"
+  },
+  "ui_9ba2dec2": {
+    "message": "填空",
+    "description": "Fill in the blank"
+  },
+  "ui_6a26aed9": {
+    "message": "简答",
+    "description": "Short answer"
+  },
+  "ui_b4d106b2": {
+    "message": "请至少选择一种问题类型。",
+    "description": "Choose at least one question type."
+  },
+  "ui_4d552aee": {
+    "message": "仅为此笔记本稍后生成",
+    "description": "Generate later for this notebook"
+  },
+  "ui_de8da304": {
+    "message": "已达上限。Gemini Notebook 将安排生成所有所选内容，可能需要数小时。",
+    "description": "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours."
+  },
+  "ui_6a556718": {
+    "message": "如需稍后生成，请选择一个笔记本，并取消选择思维导图和数据表。",
+    "description": "Generate later requires one notebook without mind maps or data tables."
+  },
+  "ui_429c1b40": {
+    "message": "创建笔记本并稍后生成",
+    "description": "Create notebook and generate later"
   }
 }

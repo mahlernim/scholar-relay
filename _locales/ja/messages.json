@@ -1172,5 +1172,45 @@
   "ui_bfef0e73": {
     "message": "残りの処理のため、ポップアップを閉じても Chrome は開いたままにしてください。",
     "description": "You can close this popup, but keep Chrome open for the remaining work."
+  },
+  "ui_b1917bfc": {
+    "message": "問題の種類",
+    "description": "Question types"
+  },
+  "ui_7a5591a8": {
+    "message": "単一選択",
+    "description": "Single choice"
+  },
+  "ui_75cdcfc3": {
+    "message": "複数選択",
+    "description": "Multiple select"
+  },
+  "ui_9ba2dec2": {
+    "message": "穴埋め",
+    "description": "Fill in the blank"
+  },
+  "ui_6a26aed9": {
+    "message": "短答式",
+    "description": "Short answer"
+  },
+  "ui_b4d106b2": {
+    "message": "問題の種類を 1 つ以上選択してください。",
+    "description": "Choose at least one question type."
+  },
+  "ui_4d552aee": {
+    "message": "このノートブックのみ後で生成",
+    "description": "Generate later for this notebook"
+  },
+  "ui_de8da304": {
+    "message": "上限に達しました。選択したすべての生成物の作成時刻は Gemini Notebook が決めます。数時間かかる場合があります。",
+    "description": "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours."
+  },
+  "ui_6a556718": {
+    "message": "後で生成するには、ノートブックを 1 つ選び、マインドマップとデータ表を除いてください。",
+    "description": "Generate later requires one notebook without mind maps or data tables."
+  },
+  "ui_429c1b40": {
+    "message": "ノートブックを作成して後で生成",
+    "description": "Create notebook and generate later"
   }
 }

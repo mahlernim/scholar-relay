@@ -1215,7 +1215,9 @@ test('initial scheduled acceptance persists without enabling a deferred request 
   assert.equal(job.scheduledObserved, true);
   assert.equal(job.status, 'running');
   assert.equal(writes.filter(item => item.kind === 'audio').length, 1);
-  assert.equal(writes.find(item => item.kind === 'audio').args.length, 6);
+  assert.equal(writes.find(item => item.kind === 'audio').args[6].later, false);
+  assert.equal(job.generateLater, false);
+  assert.equal(w.data.userSettings.generateLater, undefined);
 });
 
 test('scheduled lifecycle survives missing listings and restart, then completes or fails normally', async () => {
@@ -1550,4 +1552,65 @@ test('quiz and flashcards use the requested language from the saved job', async 
     await w.tickSourcePoll(job);
     assert.equal(submitted[5], 'ko');
   }
+});
+
+test('deferred generation belongs to one queued notebook and survives a worker restart', async () => {
+  const w = await worker();
+  w.data.jobQueue.paused = true;
+  const opts = { ...settings.DEFAULT_SETTINGS, generateAudio: false, generateInfographic: false, generateQuiz: true,
+    quizQuestionTypes: [2, 4], language: 'ko' };
+  const first = await w.startPipelineRequest({ pdfUrl: 'https://example.org/a.pdf', settings: opts, generateLater: true });
+  const second = await w.startPipelineRequest({ pdfUrl: 'https://example.org/b.pdf', settings: { ...opts, generateLater: true } });
+  assert.ok(first.ok && second.ok);
+  const [a, b] = w.data.jobQueue.jobs;
+  assert.equal(a.generateLater, true);
+  assert.equal(b.generateLater, false);
+  assert.equal(w.data.userSettings.generateLater, undefined);
+  Object.assign(a, { status: 'running', step: 'wait_source', notebookId: 'first', sourceId: 'source', stepStartedAt: new Date().toISOString() });
+  const restart = await worker({ initialQueue: w.data.jobQueue });
+  restart.data.userSettings.quizQuestionTypes = [1];
+  restart.context.listSources = async () => [{ id: 'source', status: api.SourceStatus.READY }];
+  restart.context.getNotebookTitle = async () => 'Paper';
+  const calls = [];
+  restart.context.generateQuiz = async (...args) => { calls.push(args); return { taskId: 'scheduled-quiz', status: 'scheduled' }; };
+  await restart.tickSourcePoll(structuredClone(restart.data.jobQueue.jobs[0]));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(structuredClone(calls[0].at(-1)), { later: true, questionTypes: [2, 4] });
+  assert.equal(restart.data.jobQueue.jobs[0].tasks[0].status, 'scheduled');
+  assert.equal(restart.data.jobQueue.jobs[0].scheduledObserved, true);
+  assert.equal(restart.data.jobQueue.jobs[1].status, 'queued');
+});
+
+test('invalid timing or question types cannot enqueue, including incompatible mixed requests', async () => {
+  const w = await worker();
+  for (const key of ['generateDataTable', 'generateMindMap']) {
+    await assert.rejects(w.startPipelineRequest({ pdfUrl: 'https://example.org/a', generateLater: true,
+      settings: { generateAudio: true, [key]: true } }), { code: 'UNSUPPORTED_DEFERRED_REQUEST' });
+  }
+  await assert.rejects(w.startPipelineRequest({ pdfUrl: 'https://example.org/a', generateLater: 1 }), { code: 'UNSUPPORTED_DEFERRED_REQUEST' });
+  await assert.rejects(w.startPipelineRequest({ pdfUrl: 'https://example.org/a', settings: { generateQuiz: true, quizQuestionTypes: [] } }),
+    { code: 'INVALID_QUIZ_TYPES' });
+  assert.equal(w.data.jobQueue.jobs.length, 0);
+});
+
+test('an explicit data table refusal preserves the completed audio and never repeats the request', async () => {
+  const w = await worker();
+  w.data.pipelineState = { ...running(), step: 'wait_source', sourceId: 'source', settings: { ...settings.DEFAULT_SETTINGS,
+    generateInfographic: false, generateDataTable: true, chimeEnabled: false, autoOpenNotebook: false, notificationEnabled: false } };
+  w.context.listSources = async () => [{ id: 'source', status: api.SourceStatus.READY }];
+  w.context.getNotebookTitle = async () => 'Paper';
+  w.context.generateAudio = async () => ({ taskId: 'done-audio', status: 'completed' });
+  let attempts = 0;
+  w.context.generateDataTable = async () => {
+    attempts++;
+    throw Object.assign(new Error('Refused'), { code: 'RPC_REJECTED', rpcCode: 3 });
+  };
+  await w.tickSourcePoll(structuredClone(w.data.pipelineState));
+  await w.tickArtifactPoll(structuredClone(w.data.pipelineState));
+  assert.equal(attempts, 1);
+  assert.equal(w.data.pipelineState.status, 'completed');
+  assert.equal(w.data.pipelineState.tasks[0].taskId, 'done-audio');
+  assert.equal(w.data.pipelineState.tasks[0].status, 'completed');
+  assert.equal(i18n.taskStatusLabel(w.data.pipelineState.tasks[1]), 'Request rejected');
+  assert.equal(i18n.taskStatusLabel({ status: 'uncertain' }), 'Needs checking');
 });

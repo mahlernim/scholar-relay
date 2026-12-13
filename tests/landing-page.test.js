@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { access, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const read = path => readFile(new URL(`../site/${path}`, import.meta.url), 'utf8');
@@ -60,9 +60,14 @@ test('landing terminology follows current Gemini Notebook labels', async () => {
 });
 
 test('landing hero ships real workflow and settings screenshots for every supported locale', async () => {
+  const html = await read('index.html');
   for (const locale of ['en', 'ko', 'ja', 'es', 'fr', 'de', 'pt-BR', 'zh-CN']) {
-    await access(new URL(`../site/assets/screenshots/${locale}/workflow.png`, import.meta.url));
-    await access(new URL(`../site/assets/screenshots/${locale}/settings.png`, import.meta.url));
+    for (const kind of ['workflow', 'settings']) {
+      const png = await readFile(new URL(`../site/assets/screenshots/${locale}/${kind}.png`, import.meta.url));
+      const width = png.readUInt32BE(16);
+      const height = png.readUInt32BE(20);
+      assert.ok(html.includes(`data-screenshot="${kind}" width="${width}" height="${height}"`), `${locale} ${kind} size`);
+    }
   }
 });
 

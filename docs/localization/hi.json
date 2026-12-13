@@ -290,5 +290,15 @@
   "Gemini Notebook rejected this PDF. Check the file in the notebook.": "Gemini Notebook ने PDF अस्वीकार कर दी। नोटबुक में फ़ाइल जाँचें।",
   "Applies to all artifacts except mind maps.": "माइंड मैप के अलावा सभी नतीजों पर लागू होता है।",
   "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "अगर डेटा टेबल उपलब्ध नहीं है, तो नोटबुक चैट में CSV माँगें।",
-  "You can close this popup, but keep Chrome open for the remaining work.": "यह पॉप-अप बंद कर सकते हैं, लेकिन बाकी काम के लिए Chrome खुला रखें।"
+  "You can close this popup, but keep Chrome open for the remaining work.": "यह पॉप-अप बंद कर सकते हैं, लेकिन बाकी काम के लिए Chrome खुला रखें।",
+  "Question types": "सवालों के प्रकार",
+  "Single choice": "एक विकल्प",
+  "Multiple select": "कई विकल्प",
+  "Fill in the blank": "खाली जगह भरें",
+  "Short answer": "छोटा जवाब",
+  "Choose at least one question type.": "कम से कम एक प्रकार का सवाल चुनें।",
+  "Generate later for this notebook": "इस नोटबुक के लिए बाद में जनरेट करें",
+  "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.": "सीमा पूरी हो गई। Gemini Notebook चुने गए सभी नतीजों का समय तय करेगा। इसमें कई घंटे लग सकते हैं।",
+  "Generate later requires one notebook without mind maps or data tables.": "बाद में जनरेट करने के लिए माइंड मैप और डेटा टेबल के बिना एक नोटबुक चुनें।",
+  "Create notebook and generate later": "नोटबुक बनाएँ और बाद में जनरेट करें"
 }

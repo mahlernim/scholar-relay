@@ -290,5 +290,15 @@
   "Gemini Notebook rejected this PDF. Check the file in the notebook.": "رفض Gemini Notebook ملف PDF هذا. تحقّق من الملف في دفتر الملاحظات.",
   "Applies to all artifacts except mind maps.": "ينطبق على جميع المخرجات باستثناء الخرائط الذهنية.",
   "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "إذا لم تتوفر جداول البيانات، فاطلب ملف CSV في محادثة دفتر الملاحظات.",
-  "You can close this popup, but keep Chrome open for the remaining work.": "يمكنك إغلاق النافذة المنبثقة، لكن أبقِ Chrome مفتوحًا للمهام المتبقية."
+  "You can close this popup, but keep Chrome open for the remaining work.": "يمكنك إغلاق النافذة المنبثقة، لكن أبقِ Chrome مفتوحًا للمهام المتبقية.",
+  "Question types": "أنواع الأسئلة",
+  "Single choice": "اختيار واحد",
+  "Multiple select": "عدة اختيارات",
+  "Fill in the blank": "ملء الفراغات",
+  "Short answer": "إجابة قصيرة",
+  "Choose at least one question type.": "اختر نوعًا واحدًا على الأقل من الأسئلة.",
+  "Generate later for this notebook": "الإنشاء لاحقًا لهذا الدفتر فقط",
+  "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.": "تم بلوغ الحد. يحدّد Gemini Notebook موعد إنشاء كل المخرجات المحددة. قد يستغرق ذلك ساعات.",
+  "Generate later requires one notebook without mind maps or data tables.": "للإنشاء لاحقًا، اختر دفترًا واحدًا من دون خرائط ذهنية أو جداول بيانات.",
+  "Create notebook and generate later": "إنشاء الدفتر الآن والمخرجات لاحقًا"
 }

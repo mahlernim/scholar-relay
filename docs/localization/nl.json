@@ -290,5 +290,15 @@
   "Gemini Notebook rejected this PDF. Check the file in the notebook.": "Gemini Notebook heeft deze pdf geweigerd. Controleer het bestand in het notitieblok.",
   "Applies to all artifacts except mind maps.": "Geldt voor alle resultaten behalve mindmaps.",
   "Data tables may be unavailable. Ask for CSV in notebook chat instead.": "Geen gegevenstabellen beschikbaar? Vraag in de notebookchat om een CSV-bestand.",
-  "You can close this popup, but keep Chrome open for the remaining work.": "Sluit gerust deze pop-up, maar laat Chrome open voor de resterende taken."
+  "You can close this popup, but keep Chrome open for the remaining work.": "Sluit gerust deze pop-up, maar laat Chrome open voor de resterende taken.",
+  "Question types": "Vraagtypen",
+  "Single choice": "Eén antwoord",
+  "Multiple select": "Meerdere antwoorden",
+  "Fill in the blank": "Invulvragen",
+  "Short answer": "Kort antwoord",
+  "Choose at least one question type.": "Kies minimaal één vraagtype.",
+  "Generate later for this notebook": "Later maken voor dit notitieblok",
+  "Limit reached. Gemini Notebook schedules all selected artifacts. This may take hours.": "Limiet bereikt. Gemini Notebook plant alle geselecteerde resultaten in. Dit kan uren duren.",
+  "Generate later requires one notebook without mind maps or data tables.": "Kies voor later maken één notitieblok zonder mindmaps of gegevenstabellen.",
+  "Create notebook and generate later": "Notitieblok maken en later genereren"
 }
